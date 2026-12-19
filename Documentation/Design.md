@@ -55,7 +55,7 @@ SharpVG output is intended to conform to the following W3C specifications. Refer
 
 ## See also
 
-For contribution and example standards, see [CLAUDE.md](../CLAUDE.md).
+For contribution and example standards, see [AGENTS.md](../AGENTS.md).
 
 User-facing API documentation lives in the [SharpVG wiki](https://github.com/ChrisNikkel/SharpVG/wiki):
 

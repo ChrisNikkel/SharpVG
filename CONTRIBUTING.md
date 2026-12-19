@@ -43,7 +43,7 @@ dotnet run -p Examples/Triangle/Triangle.fsproj
 
 ## Coding Style
 
-- Follow repository conventions in `CLAUDE.md`.
+- Follow repository conventions in `AGENTS.md`.
 - Keep APIs pipeline-friendly (`create`, `with*`, `add*`, `to*`).
 - Prefer full words over abbreviations (`duration` not `dur`, `position` not `pos`).
 - Use `Point.ofInts (x, y)` and `Area.ofInts (w, h)` tuple form.
