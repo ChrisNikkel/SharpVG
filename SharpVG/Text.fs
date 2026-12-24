@@ -121,7 +121,7 @@ with
         |> (match span.FontStyle with Some fs -> Tag.addAttributes [Attribute.createXML "font-style" (fs.ToString())] | None -> id)
         |> (match span.FontVariant with Some fv -> Tag.addAttributes [Attribute.createXML "font-variant" (fv.ToString())] | None -> id)
         |> (match span.Baseline with Some b -> Tag.addAttributes [Attribute.createXML "dominant-baseline" (b.ToString())] | None -> id)
-        |> Tag.addBody span.Body
+        |> Tag.addBody (Tag.escapeText span.Body)
     override this.ToString() = this |> TSpan.ToTag |> Tag.toString
 
 type TextPathMethod =
@@ -161,7 +161,7 @@ with
         |> (match textPath.Spacing with Some s -> Tag.addAttributes [Attribute.createXML "spacing" (s.ToString())] | None -> id)
         |> (match textPath.TextLength with Some tl -> Tag.addAttributes [Attribute.createXML "textLength" (Length.toString tl)] | None -> id)
         |> (match textPath.LengthAdjust with Some la -> Tag.addAttributes [Attribute.createXML "lengthAdjust" (la.ToString())] | None -> id)
-        |> Tag.addBody textPath.Body
+        |> Tag.addBody (Tag.escapeText textPath.Body)
     override this.ToString() = this |> TextPath.ToTag |> Tag.toString
 
 type Text =
@@ -203,7 +203,7 @@ with
         |> (match text.WordSpacing with Some ws -> Tag.addAttributes [Attribute.createXML "word-spacing" (string ws)] | None -> id)
         |> (match text.TextLength with Some tl -> Tag.addAttributes [Attribute.createXML "textLength" (Length.toString tl)] | None -> id)
         |> (match text.LengthAdjust with Some la -> Tag.addAttributes [Attribute.createXML "lengthAdjust" (la.ToString())] | None -> id)
-        |> Tag.addBody text.Body
+        |> Tag.addBody (Tag.escapeText text.Body)
         |> (if text.Spans |> List.isEmpty then id
             else Tag.addBody (text.Spans |> List.map (fun s -> s.ToString()) |> String.concat ""))
         |> (if text.TextPaths |> List.isEmpty then id
