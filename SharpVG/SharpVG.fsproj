@@ -31,6 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Markup.fs" />
     <Compile Include="ElementId.fs" />
     <Compile Include="Attribute.fs" />
     <Compile Include="Tag.fs" />

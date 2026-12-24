@@ -58,9 +58,9 @@ module TestSecurity =
 
     [<Fact>]
     let ``Style CDATA cannot be closed early`` () =
-        let style = Style.empty |> Style.withName "x]]><script>alert(1)</script>"
+        let style = Style.empty |> Style.withName "a[b]]>c"
         let result = style |> Style.toTag |> Tag.toString
-        Assert.DoesNotContain("]]><script>", result)
+        Assert.Contains("a[b]]]]><![CDATA[>c", result)
 
     [<Fact>]
     let ``Script CDATA cannot be closed early`` () =
@@ -137,3 +137,92 @@ module TestSecurity =
         match SvgParser.ofGzipStreamWithLimit Lenient 1000L stream with
         | Error e -> failwithf "parse failed: %s" e.Message
         | Ok result -> Assert.Contains("<rect", Svg.toString result.Value)
+
+    // --- Nesting depth ---
+
+    let private nested depth =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\">" + String.replicate depth "<g>" + String.replicate depth "</g>" + "</svg>"
+
+    [<Fact>]
+    let ``Parser rejects nesting deeper than maxDepth without crashing`` () =
+        match SvgParser.ofString (nested 50000) with
+        | Ok _ -> failwith "expected depth error"
+        | Error e -> Assert.Contains("depth", e.Message)
+
+    [<Fact>]
+    let ``Parser accepts nesting at maxDepth`` () =
+        match SvgParser.ofString (nested (SvgParser.maxDepth - 1)) with
+        | Error e -> failwithf "parse failed: %s" e.Message
+        | Ok result -> Assert.Contains("<g>", Svg.toString result.Value)
+
+    [<Fact>]
+    let ``ofHtmlString rejects deeply nested SVG`` () =
+        let html = "<html><body>" + nested 50000 + "</body></html>"
+        let results = SvgParser.ofHtmlString html
+        Assert.All(results, fun r -> Assert.True(Result.isError r))
+
+    // --- Element and attribute names ---
+
+    [<Fact>]
+    let ``Element.withAttribute rejects names that break out of the tag`` () =
+        let center = Point.ofInts (1, 1)
+        let radius = Length.ofInt 1
+        let element = Circle.create center radius |> Element.create
+        Assert.Throws<System.ArgumentException>(fun () ->
+            element |> Element.withAttribute "x=\"\" onmouseover=\"alert(1)" "y" |> ignore) |> ignore
+
+    [<Fact>]
+    let ``Attribute.create accepts namespaced names`` () =
+        let attribute = Attribute.createXML "xlink:href" "#a"
+        Assert.Equal("xlink:href=\"#a\"", Attribute.toString attribute)
+
+    [<Fact>]
+    let ``RawElement.create rejects invalid tag names`` () =
+        Assert.Throws<System.ArgumentException>(fun () ->
+            RawElement.create "foo><script" [] [] |> ignore) |> ignore
+
+    [<Fact>]
+    let ``Raw text from parsed unknown elements stays escaped`` () =
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><foo>&lt;script&gt;alert(1)&lt;/script&gt;</foo></svg>"
+        match SvgParser.ofString svg with
+        | Error e -> failwithf "parse failed: %s" e.Message
+        | Ok result ->
+            let output = Svg.toString result.Value
+            Assert.DoesNotContain("<script>", output)
+            Assert.Contains("&lt;script&gt;", output)
+
+    // --- CSS ---
+
+    [<Fact>]
+    let ``Style.withName rejects selectors that open new rules`` () =
+        Assert.Throws<System.ArgumentException>(fun () ->
+            Style.empty |> Style.withName "a{}*{background:url(https://evil.example/)}.b" |> ignore) |> ignore
+
+    [<Fact>]
+    let ``Style.withName accepts ordinary class and compound selectors`` () =
+        let style = Style.empty |> Style.withName "circle.highlight"
+        Assert.Contains("circle.highlight{", style |> Style.toCssString)
+
+    [<Fact>]
+    let ``Style url ids are CSS-escaped`` () =
+        let style = { Style.empty with ClipPath = Some "a)}*{fill:red" } |> Style.withName "x"
+        let css = style |> Style.toCssString
+        Assert.DoesNotContain("}*{", css)
+
+    [<Fact>]
+    let ``Color.Url id is CSS-escaped`` () =
+        let color = Color.ofUrl "g);x:y"
+        Assert.Equal("url(#g\\29 \\3b x\\3a y)", Color.toString color)
+
+    [<Fact>]
+    let ``Ordinary url ids are unchanged`` () =
+        let color = Color.ofUrl "gradient-1_a"
+        Assert.Equal("url(#gradient-1_a)", Color.toString color)
+
+    [<Fact>]
+    let ``toHtmlWithCss cannot close the style block`` () =
+        let center = Point.ofInts (1, 1)
+        let radius = Length.ofInt 1
+        let svg = Circle.create center radius |> Element.create |> Svg.ofElement
+        let html = svg |> Svg.toHtmlWithCss "t" "a{}</style><script>alert(1)</script>"
+        Assert.DoesNotContain("</style><script>", html)

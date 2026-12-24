@@ -129,13 +129,13 @@ with
             style.StrokeDashArray |> Option.map (fun da -> f "stroke-dasharray" (da |> List.map string |> String.concat ","));
             style.StrokeDashOffset |> Option.map (string >> (f "stroke-dashoffset"));
             style.FillRule |> Option.map (fun fr -> f "fill-rule" (fr.ToString()));
-            style.ClipPath |> Option.map (fun id -> f "clip-path" ("url(#" + id + ")"));
-            style.Filter |> Option.map (fun id -> f "filter" ("url(#" + id + ")"));
-            style.MarkerStart |> Option.map (fun id -> f "marker-start" ("url(#" + id + ")"));
-            style.MarkerMid |> Option.map (fun id -> f "marker-mid" ("url(#" + id + ")"));
-            style.MarkerEnd |> Option.map (fun id -> f "marker-end" ("url(#" + id + ")"));
+            style.ClipPath |> Option.map (fun id -> f "clip-path" ("url(#" + Markup.escapeCssIdentifier id + ")"));
+            style.Filter |> Option.map (fun id -> f "filter" ("url(#" + Markup.escapeCssIdentifier id + ")"));
+            style.MarkerStart |> Option.map (fun id -> f "marker-start" ("url(#" + Markup.escapeCssIdentifier id + ")"));
+            style.MarkerMid |> Option.map (fun id -> f "marker-mid" ("url(#" + Markup.escapeCssIdentifier id + ")"));
+            style.MarkerEnd |> Option.map (fun id -> f "marker-end" ("url(#" + Markup.escapeCssIdentifier id + ")"));
             style.StrokeMiterLimit |> Option.map (string >> (f "stroke-miterlimit"));
-            style.Mask |> Option.map (fun id -> f "mask" ("url(#" + id + ")"));
+            style.Mask |> Option.map (fun id -> f "mask" ("url(#" + Markup.escapeCssIdentifier id + ")"));
             style.Visibility |> Option.map (fun v -> f "visibility" (v.ToString()));
             style.Display |> Option.map (fun d -> f "display" (d.ToString()));
             style.PaintOrder |> Option.map (fun layers -> f "paint-order" (if List.isEmpty layers then "normal" else layers |> List.map (fun l -> l.ToString()) |> String.concat " "));
@@ -151,6 +151,10 @@ with
         Style.MapToString stylePartToString style  |> String.concat ";"
 
     static member ToCssString style =
+        match style.Name with
+        | Some name when not (Markup.isSafeCssSelector name) ->
+            invalidArg "style" (sprintf "Unsafe style name for a CSS selector: %A" name)
+        | _ -> ()
         let cssName =
             match style.Name with
             | Some name  when name.Contains(".") -> name
@@ -184,6 +188,8 @@ module Style =
           PaintOrder = None; VectorEffect = None; ShapeRendering = None }
 
     let withName name (style : Style) =
+        if not (isNull name) && not (Markup.isSafeCssSelector name) then
+            invalidArg "name" (sprintf "Unsafe style name for a CSS selector: %A" name)
         { style with Name = Option.ofObj name }
 
     let createWithPen pen =

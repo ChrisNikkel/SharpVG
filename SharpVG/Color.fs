@@ -316,7 +316,7 @@ with
             | Hex h -> String.Format("#{0:x}", h)
             | Values (r, g, b) -> "rgb(" + string r + "," + string g + "," + string b + ")"
             | Percents (r, g, b) -> "rgb(" + string r + "%," + string g + "%," + string b + "%)"
-            | Url id -> "url(#" + id + ")"
+            | Url id -> "url(#" + Markup.escapeCssIdentifier id + ")"
             | CurrentColor -> "currentColor"
 
 module Color =

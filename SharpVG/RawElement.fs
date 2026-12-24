@@ -12,6 +12,7 @@ and RawContent =
 
 module RawElement =
     let create tagName attributes children =
+        Markup.validateName "element" tagName
         {
             TagName = tagName
             Attributes = attributes
@@ -29,7 +30,7 @@ module RawElement =
             rawElement.Children
             |> List.map (function
                 | RawChild child -> toString child
-                | RawText text -> text)
+                | RawText text -> Tag.escapeText text)
             |> String.concat ""
         if body = "" then
             "<" + rawElement.TagName + attrString + "/>"

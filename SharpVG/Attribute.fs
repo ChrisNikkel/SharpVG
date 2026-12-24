@@ -18,6 +18,7 @@ with
 module Attribute =
 
     let create t name value =
+        Markup.validateName "attribute" name
         { Name = name; Value = value; Type = t }
 
     let createXML =

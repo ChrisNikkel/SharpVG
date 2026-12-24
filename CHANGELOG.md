@@ -11,11 +11,19 @@ All notable changes to SharpVG will be documented in this file.
 - `SvgParser` no longer processes DTDs (`DtdProcessing.Ignore`, no XML resolver), preventing entity-expansion ("billion laughs") attacks. Documents with a standard SVG DOCTYPE still parse; custom entity references now fail to parse.
 - `SvgParser.ofGzipStream` / `ofGzipFile` now cap decompressed size at `SvgParser.defaultMaxDecompressedBytes` (64 MiB) to prevent gzip bombs.
 - CI workflow now runs with read-only `contents` permission.
+- `SvgParser` rejects documents nested deeper than `SvgParser.maxDepth` (256) with an `Error`. Previously very deep nesting caused an uncatchable stack overflow that crashed the host process.
+- `Attribute.create` (and so `Element.withAttribute`) and `RawElement.create` now throw `ArgumentException` for names containing whitespace, control characters or markup delimiters, preventing attribute/element injection.
+- Text inside raw (unrecognized) elements is now XML-escaped on output. Previously parsing `&lt;script&gt;` inside an unknown element produced a live `<script>` tag.
+- `Style.withName` and stylesheet rendering throw `ArgumentException` for names that could open a new CSS rule, comment or at-rule (`{ } ; < @ \ / " '`).
+- Ids in `url(#id)` (clip-path, filter, mask, markers, `Color.Url`) are CSS-escaped when they contain characters that could end the value. Ordinary ids are unchanged.
+- `Svg.toHtmlWithCss` escapes `</` in the CSS argument so it cannot close the `<style>` block.
 
 ### Added
 - `Tag.escapeText` — escape a string for use as XML character data.
 - `Tag.toCData` — wrap content in a CDATA section safely.
 - `SvgParser.ofGzipStreamWithLimit` — parse SVGZ with a caller-specified decompressed size limit.
+- `SvgParser.maxDepth` — maximum element nesting depth the parser accepts.
+- `Markup` module — `isValidName`, `validateName`, `isSafeCssSelector`, `escapeCssIdentifier` helpers.
 
 ### Changed
 - `Examples/FableClock` no longer uses npm/Vite; run it with `dotnet fable` and any static file server. Fable is pinned as a local .NET tool.

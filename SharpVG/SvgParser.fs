@@ -1284,10 +1284,32 @@ module private SafeXml =
         s.IgnoreWhitespace <- true
         s
 
+    /// Maximum element nesting depth. The parser and renderer recurse per level, and a
+    /// stack overflow cannot be caught in .NET, so deeper documents are rejected up front.
+    let maxDepth = 256
+
+    let private exceedsDepth (root: XElement) =
+        let stack = System.Collections.Generic.Stack<XElement * int>()
+        stack.Push((root, 1))
+        let mutable tooDeep = false
+        while not tooDeep && stack.Count > 0 do
+            let (element, depth) = stack.Pop()
+            if depth > maxDepth then
+                tooDeep <- true
+            else
+                for child in element.Elements() do
+                    stack.Push((child, depth + 1))
+        tooDeep
+
     let parse (text: string) : XDocument =
         use stringReader = new System.IO.StringReader(text)
         use xmlReader = System.Xml.XmlReader.Create(stringReader, settings ())
-        XDocument.Load(xmlReader)
+        let doc = XDocument.Load(xmlReader)
+        match doc.Root with
+        | null -> doc
+        | root when exceedsDepth root ->
+            raise (System.Xml.XmlException(sprintf "Document nesting exceeds the maximum depth of %d" maxDepth))
+        | _ -> doc
 
 
 module private SvgHtmlParser =
@@ -1376,6 +1398,9 @@ module SvgParser =
 
     /// Parse SVG from a stream in Lenient mode.
     let ofStream (stream: System.IO.Stream) = ofStreamWith Lenient stream
+
+    /// Maximum element nesting depth accepted by the parser.
+    let maxDepth = SafeXml.maxDepth
 
     /// Default cap on decompressed SVGZ size (64 MiB). Guards against gzip bombs.
     let defaultMaxDecompressedBytes = 64L * 1024L * 1024L
