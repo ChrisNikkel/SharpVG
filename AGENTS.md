@@ -17,8 +17,8 @@ dotnet test Tests/Tests.fsproj --configuration Release --no-build
 dotnet test Tests --collect:"XPlat Code Coverage" --results-directory ./TestResults
 
 # Run examples
-dotnet run -p Examples/Triangle/Triangle.fsproj
-dotnet run -p Examples/Life/Life.fsproj
+dotnet run --project Examples/Triangle/Triangle.fsproj
+dotnet run --project Examples/Life/Life.fsproj
 ```
 
 ## Architecture

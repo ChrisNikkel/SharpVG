@@ -25,3 +25,5 @@ jobs:
       with:
         name: coverage-results
         path: TestResults/
+    - name: Package smoke test (install into a fresh app on the lowest supported FSharp.Core)
+      run: .github/scripts/package-smoke-test.sh

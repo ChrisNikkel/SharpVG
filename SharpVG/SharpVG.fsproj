@@ -6,14 +6,14 @@
     <Version>1.1.1</Version>
     <Authors>Chris Nikkel</Authors>
     <Product>SharpVG</Product>
-    <Description>Create SVG vector graphics in F#</Description>
+    <Description>Build SVG graphics and animations in F#: shapes, text, gradients, masks, patterns, markers, filters and keyframe animation, plus parsing and editing of existing SVG.</Description>
     <Copyright>Copyright © Chris Nikkel 2024-2026</Copyright>
-    <Summary>A .NET Standard library for F# to generate vector graphics in SVG format</Summary>
+    <Summary>An F# library for building, animating, parsing and editing SVG</Summary>
     <NeutralLanguage>en-US</NeutralLanguage>
     <Title>SharpVG</Title>
     <PackageId>SharpVG</PackageId>
-    <PackageTags>Graphics, F#, SVG, vector graphics</PackageTags>
-    <PackageProjectUrl>http://www.sharpvg.com</PackageProjectUrl>
+    <PackageTags>fsharp svg graphics vector-graphics animation svg-parser</PackageTags>
+    <PackageProjectUrl>https://github.com/ChrisNikkel/SharpVG</PackageProjectUrl>
     <PackageRepositoryUrl>https://github.com/ChrisNikkel/SharpVG</PackageRepositoryUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
@@ -21,6 +21,11 @@
     <AssemblyName>SharpVG</AssemblyName>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>See CHANGELOG.md at https://github.com/ChrisNikkel/SharpVG/blob/master/CHANGELOG.md</PackageReleaseNotes>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     <LangVersion>latest</LangVersion>
     <EnablePreviewFeatures>true</EnablePreviewFeatures>
   </PropertyGroup>

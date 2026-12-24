@@ -50,6 +50,7 @@
     <Compile Include="TestSvgParser.fs" />
     <Compile Include="TestRoundTrip.fs" />
     <Compile Include="TestSecurity.fs" />
+    <Compile Include="TestReadme.fs" />
     <Compile Include="Tests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>

@@ -1,6 +1,12 @@
 # SharpVG
 
-A .NET Standard library for F# to generate vector graphics in SVG format.
+An F# library for building SVG graphics and animations, and for parsing and editing existing SVG.
+
+```bash
+dotnet add package SharpVG
+```
+
+Targets .NET Standard 2.1, .NET 8 and .NET 9, and needs FSharp.Core 8.0.100 or later.
 
 _[Pull requests](https://github.com/ChrisNikkel/SharpVG/pulls) and [suggestions](https://github.com/ChrisNikkel/SharpVG/issues) are greatly appreciated._
 
@@ -10,15 +16,16 @@ _[Pull requests](https://github.com/ChrisNikkel/SharpVG/pulls) and [suggestions]
 
 ## Why SharpVG?
 
-  - Allows you to emit SVG using simple F# commands so that you can create graphics and animations that are easy to distribute
-  - All basic SVG elements are supported: [line](https://github.com/ChrisNikkel/SharpVG/wiki/Line), [circle](https://github.com/ChrisNikkel/SharpVG/wiki/Circle), [ellipse](https://github.com/ChrisNikkel/SharpVG/wiki/Ellipse), [rect](https://github.com/ChrisNikkel/SharpVG/wiki/Rect), [text](https://github.com/ChrisNikkel/SharpVG/wiki/Text), [polygon](https://github.com/ChrisNikkel/SharpVG/wiki/Polygon), [polyline](https://github.com/ChrisNikkel/SharpVG/wiki/polyLine), [path](https://github.com/ChrisNikkel/SharpVG/wiki/Path), [image](https://github.com/ChrisNikkel/SharpVG/wiki/Image), and [groups](https://github.com/ChrisNikkel/SharpVG/wiki/Group)
-  - **SVG parsing** — load existing SVG files back into the SharpVG model with `SvgParser.ofFile`, `ofString`, `ofStream`, and SVGZ variants; unknown elements round-trip faithfully
-  - No understanding of SVG is required and its as easy as using seq, list, or array
-  - No external dependencies other than SharpVG are required
-  - Cross platform support on Windows, Linux, and OSX
-  - Full support for SVG animations: attribute animation, transform animation, motion paths, and timing control
-  - Reusable styles
-  - Works in the browser via [Fable](https://fable.io) — SharpVG is pure F# with no platform-specific APIs
+  - Emit SVG from simple F# pipelines, so graphics and animations are easy to generate and distribute
+  - All basic SVG elements: [line](https://github.com/ChrisNikkel/SharpVG/wiki/Line), [circle](https://github.com/ChrisNikkel/SharpVG/wiki/Circle), [ellipse](https://github.com/ChrisNikkel/SharpVG/wiki/Ellipse), [rect](https://github.com/ChrisNikkel/SharpVG/wiki/Rect), [text](https://github.com/ChrisNikkel/SharpVG/wiki/Text) with tspan and textPath, [polygon](https://github.com/ChrisNikkel/SharpVG/wiki/Polygon), [polyline](https://github.com/ChrisNikkel/SharpVG/wiki/polyLine), [path](https://github.com/ChrisNikkel/SharpVG/wiki/Path), [image](https://github.com/ChrisNikkel/SharpVG/wiki/Image) and [groups](https://github.com/ChrisNikkel/SharpVG/wiki/Group)
+  - **Animation**: attribute, transform and motion-path animation, keyframe (`values`) animation with `keySplines` easing, and full [timing](https://github.com/ChrisNikkel/SharpVG/wiki/Timing) control
+  - **Paint and effects**: [gradients](https://github.com/ChrisNikkel/SharpVG/wiki/Gradient), [patterns](https://github.com/ChrisNikkel/SharpVG/wiki/Pattern), [masks](https://github.com/ChrisNikkel/SharpVG/wiki/Mask), [clip paths](https://github.com/ChrisNikkel/SharpVG/wiki/ClipPath), [markers](https://github.com/ChrisNikkel/SharpVG/wiki/Marker) and [filter effects](https://github.com/ChrisNikkel/SharpVG/wiki/Filter) with chaining
+  - **Reuse**: [defs](https://github.com/ChrisNikkel/SharpVG/wiki/SvgDefinitions), [symbols](https://github.com/ChrisNikkel/SharpVG/wiki/Symbol), [use](https://github.com/ChrisNikkel/SharpVG/wiki/Use) and reusable named styles
+  - **Parsing and editing**: load SVG from strings, files, streams, SVGZ or HTML pages with [SvgParser](https://github.com/ChrisNikkel/SharpVG/wiki/SvgParser), edit it with find, map and replace helpers, and write it back. Unknown elements round-trip faithfully.
+  - **Safe output**: text and attributes are escaped, and `SvgParser.sanitize` removes script and active content from untrusted SVG
+  - No understanding of SVG is required, and it's as easy as using seq, list or array
+  - No dependencies other than FSharp.Core
+  - Cross platform on Windows, Linux and macOS
 
 ## SharpVG Goals
   - To enable easy cross platform graphics in F#
@@ -43,7 +50,7 @@ Rect.create position area
 ```
 
 ```html
-<rect stroke="blue" stroke-width="3" fill="cyan" opacity="1" x="10" y="10" height="50" width="50"/>
+<rect stroke="blue" stroke-width="3" fill="cyan" opacity="1" fill-opacity="1" x="10" y="10" width="50" height="50"/>
 ```
 
 ```F#
@@ -70,7 +77,7 @@ Circle.create center radius
 <title>Example</title>
 </head>
 <body>
-<svg><circle stroke="indigo" stroke-width="3" fill="violet" opacity="1" r="50" cx="60" cy="60"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg"><circle stroke="indigo" stroke-width="3" fill="violet" opacity="1" fill-opacity="1" r="50" cx="60" cy="60"/></svg>
 </body>
 </html>
 ```
@@ -101,11 +108,11 @@ Coverage is also collected in CI; download the `coverage-results` artifact from 
 
 Run the examples:
 ```bash
-dotnet run -p Examples/Triangle/Triangle.fsproj
-dotnet run -p Examples/Life/Life.fsproj
+dotnet run --project Examples/Triangle/Triangle.fsproj
+dotnet run --project Examples/Life/Life.fsproj
 ```
 
-Run the Fable (browser) example — a live SVG clock:
+Run the Fable (browser) example, a live SVG clock built from the SharpVG source (the NuGet package does not include Fable sources, and `SvgParser` is .NET only):
 ```bash
 dotnet tool restore
 dotnet fable Examples/FableClock/src --watch
@@ -116,12 +123,14 @@ See [Documentation/FableTutorial.md](Documentation/FableTutorial.md) for a full 
 
 Explore interactively:
 ```bash
-fsharpi -r:SharpVG/bin/Debug/net9.0/SharpVG.dll
+dotnet build
+dotnet fsi -r:SharpVG/bin/Debug/net9.0/SharpVG.dll
 ```
 ```F#
 open SharpVG;;
-Circle.create Point.origin (Length.ofInt 10) |> printf "%O";;
-Circle.create Point.origin (Length.ofInt 10) |> Element.create |> Svg.ofElement |> Svg.toHtml "Example";;
+let radius = Length.ofInt 10;;
+Circle.create Point.origin radius |> printf "%O";;
+Circle.create Point.origin radius |> Element.create |> Svg.ofElement |> Svg.toHtml "Example";;
 #quit;;
 ```
 

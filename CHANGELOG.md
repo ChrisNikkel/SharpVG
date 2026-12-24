@@ -9,6 +9,13 @@ All notable changes to SharpVG will be documented in this file.
 ### Fixed
 - The package now requires `FSharp.Core` 8.0.100 or later instead of 10.1.402. Default projects on the .NET 8 and 9 SDKs got a downgrade warning and then crashed at startup.
 - `dotnet pack` now always rebuilds first. `GeneratePackageOnBuild` made it skip the build and could package an outdated DLL.
+- README (the NuGet package page) examples now match actual output, and the feature list covers animation, paint servers, filters, parsing and editing. Removed the claim that the NuGet package works with Fable; Fable works only from source.
+- NuGet tags are now space-separated (`fsharp svg graphics vector-graphics animation svg-parser`), and the project URL points to GitHub over HTTPS.
+
+### Added
+- XML documentation files are included in the package, so doc comments show in IntelliSense.
+- Symbol package (`.snupkg`) with Source Link, so debuggers can step into SharpVG source.
+- CI package smoke test: packs SharpVG and runs it from a fresh app pinned to the lowest supported FSharp.Core.
 
 ## [1.1.0] - 2026-12-23
 
