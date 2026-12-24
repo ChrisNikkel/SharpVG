@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFrameworks>netstandard2.1;net8.0;net9.0</TargetFrameworks>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Authors>Chris Nikkel</Authors>
     <Product>SharpVG</Product>
     <Description>Create SVG vector graphics in F#</Description>
@@ -19,12 +19,16 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <RootNamespace>SharpVG</RootNamespace>
     <AssemblyName>SharpVG</AssemblyName>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>See CHANGELOG.md at https://github.com/ChrisNikkel/SharpVG/blob/master/CHANGELOG.md</PackageReleaseNotes>
     <LangVersion>latest</LangVersion>
     <EnablePreviewFeatures>true</EnablePreviewFeatures>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Lowest supported FSharp.Core. Without this, consumers must match the SDK the package was built with. -->
+    <PackageReference Update="FSharp.Core" Version="8.0.100" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -4,6 +4,12 @@ All notable changes to SharpVG will be documented in this file.
 
 ## Unreleased
 
+## [1.1.1] - 2026-12-24
+
+### Fixed
+- The package now requires `FSharp.Core` 8.0.100 or later instead of 10.1.402. Default projects on the .NET 8 and 9 SDKs got a downgrade warning and then crashed at startup.
+- `dotnet pack` now always rebuilds first. `GeneratePackageOnBuild` made it skip the build and could package an outdated DLL.
+
 ## [1.1.0] - 2026-12-23
 
 ### Security
