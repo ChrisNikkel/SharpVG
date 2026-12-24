@@ -160,7 +160,7 @@ with
     static member ToTag style =
         Tag.create "style"
         |> Tag.withAttribute (Attribute.createCSS "type" "text/css")
-        |> Tag.withBody ("<![CDATA[" + (Style.ToCssString style) + "]]>")
+        |> Tag.withBody (Tag.toCData (Style.ToCssString style))
 
     override this.ToString() =
         this |> Style.ToString
@@ -173,7 +173,7 @@ with
     static member ToTag styles =
         Tag.create "style"
         |> Tag.withAttribute (Attribute.createCSS "type" "text/css")
-        |> Tag.withBody ("<![CDATA[" + (styles |> Seq.map Style.ToCssString |> String.concat " ") + "]]>")
+        |> Tag.withBody (Tag.toCData (styles |> Seq.map Style.ToCssString |> String.concat " "))
 
 module Style =
     let empty =

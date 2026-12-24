@@ -4,6 +4,19 @@ All notable changes to SharpVG will be documented in this file.
 
 ## Unreleased
 
+### Security
+- `Text`, `TSpan` and `TextPath` bodies are now XML-escaped on output. Previously, text containing `<` or `&` produced invalid SVG and allowed markup injection (XSS) when rendering untrusted input. **Behavior change:** callers that passed pre-escaped entities (e.g. `&amp;`) or inline markup in text bodies will now see them escaped; pass plain text instead.
+- `Svg.withTitle` and `Svg.withDescription` values are now XML-escaped on output.
+- `<style>` and `<script>` CDATA content can no longer close the CDATA section early; any `]]>` is split safely.
+- `SvgParser` no longer processes DTDs (`DtdProcessing.Ignore`, no XML resolver), preventing entity-expansion ("billion laughs") attacks. Documents with a standard SVG DOCTYPE still parse; custom entity references now fail to parse.
+- `SvgParser.ofGzipStream` / `ofGzipFile` now cap decompressed size at `SvgParser.defaultMaxDecompressedBytes` (64 MiB) to prevent gzip bombs.
+- CI workflow now runs with read-only `contents` permission.
+
+### Added
+- `Tag.escapeText` — escape a string for use as XML character data.
+- `Tag.toCData` — wrap content in a CDATA section safely.
+- `SvgParser.ofGzipStreamWithLimit` — parse SVGZ with a caller-specified decompressed size limit.
+
 ### Changed
 - `Examples/FableClock` no longer uses npm/Vite; run it with `dotnet fable` and any static file server. Fable is pinned as a local .NET tool.
 

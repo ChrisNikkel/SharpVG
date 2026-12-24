@@ -1272,6 +1272,24 @@ module private SvgRootParser =
         Ok { Value = svg; Warnings = finalState.Warnings }
 
 
+module private SafeXml =
+
+    // XDocument.Parse processes DTDs (entity expansion up to ~10M chars), which allows
+    // "billion laughs" style resource exhaustion. Ignore DTDs entirely and never resolve
+    // external resources.
+    let private settings () =
+        let s = System.Xml.XmlReaderSettings()
+        s.DtdProcessing <- System.Xml.DtdProcessing.Ignore
+        s.XmlResolver <- null
+        s.IgnoreWhitespace <- true
+        s
+
+    let parse (text: string) : XDocument =
+        use stringReader = new System.IO.StringReader(text)
+        use xmlReader = System.Xml.XmlReader.Create(stringReader, settings ())
+        XDocument.Load(xmlReader)
+
+
 module private SvgHtmlParser =
 
     open System.Text.RegularExpressions
@@ -1281,7 +1299,7 @@ module private SvgHtmlParser =
     // Strategy 2: regex extraction (works for HTML5 where the document isn't XML-valid).
     let extractSvgStrings (html: string) : string list =
         try
-            let doc = XDocument.Parse(html)
+            let doc = SafeXml.parse html
             doc.Descendants()
             |> Seq.filter (fun el -> el.Name.LocalName = "svg")
             |> Seq.map _.ToString()
@@ -1324,7 +1342,7 @@ module SvgParser =
 
     let ofStringWith (mode: ParseMode) (svgString: string) : Result<ParseResult<Svg>, ParseError> =
         try
-            let doc = XDocument.Parse(svgString)
+            let doc = SafeXml.parse svgString
             match doc.Root with
             | null ->
                 Error { Message = "SVG document has no root element"; ElementName = None }
@@ -1359,13 +1377,33 @@ module SvgParser =
     /// Parse SVG from a stream in Lenient mode.
     let ofStream (stream: System.IO.Stream) = ofStreamWith Lenient stream
 
-    let ofGzipStreamWith (mode: ParseMode) (stream: System.IO.Stream) : Result<ParseResult<Svg>, ParseError> =
+    /// Default cap on decompressed SVGZ size (64 MiB). Guards against gzip bombs.
+    let defaultMaxDecompressedBytes = 64L * 1024L * 1024L
+
+    /// Parse SVGZ from a stream, failing if the decompressed content exceeds maxDecompressedBytes.
+    let ofGzipStreamWithLimit (mode: ParseMode) (maxDecompressedBytes: int64) (stream: System.IO.Stream) : Result<ParseResult<Svg>, ParseError> =
         try
             use gzip = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionMode.Decompress)
-            use reader = new System.IO.StreamReader(gzip, System.Text.Encoding.UTF8)
-            ofStringWith mode (reader.ReadToEnd())
+            use buffer = new System.IO.MemoryStream()
+            let chunk = Array.zeroCreate<byte> 81920
+            let mutable total = 0L
+            let mutable read = gzip.Read(chunk, 0, chunk.Length)
+            while read > 0 && total <= maxDecompressedBytes do
+                total <- total + int64 read
+                if total <= maxDecompressedBytes then
+                    buffer.Write(chunk, 0, read)
+                    read <- gzip.Read(chunk, 0, chunk.Length)
+            if total > maxDecompressedBytes then
+                Error { Message = sprintf "Decompressed SVG exceeds the %d byte limit" maxDecompressedBytes; ElementName = None }
+            else
+                buffer.Position <- 0L
+                use reader = new System.IO.StreamReader(buffer, System.Text.Encoding.UTF8)
+                ofStringWith mode (reader.ReadToEnd())
         with ex ->
             Error { Message = ex.Message; ElementName = None }
+
+    let ofGzipStreamWith (mode: ParseMode) (stream: System.IO.Stream) : Result<ParseResult<Svg>, ParseError> =
+        ofGzipStreamWithLimit mode defaultMaxDecompressedBytes stream
 
     /// Parse SVGZ (gzip-compressed SVG) from a stream in Lenient mode.
     let ofGzipStream (stream: System.IO.Stream) = ofGzipStreamWith Lenient stream

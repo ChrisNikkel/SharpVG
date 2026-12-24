@@ -27,10 +27,10 @@ with
                 Styles.toString namedStyles
 
         let titleBlock =
-            this.Title |> Option.map (fun t -> "<title>" + t + "</title>") |> Option.defaultValue ""
+            this.Title |> Option.map (fun t -> "<title>" + Tag.escapeText t + "</title>") |> Option.defaultValue ""
 
         let descBlock =
-            this.Description |> Option.map (fun d -> "<desc>" + d + "</desc>") |> Option.defaultValue ""
+            this.Description |> Option.map (fun d -> "<desc>" + Tag.escapeText d + "</desc>") |> Option.defaultValue ""
 
         let definitionsBlock =
             this.Definitions |> Option.map SvgDefinitions.toString |> Option.defaultValue ""

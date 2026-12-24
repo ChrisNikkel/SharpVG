@@ -17,6 +17,15 @@ with
 
 module Tag =
 
+    /// Escape text for use as XML character data (element body).
+    let escapeText (text: string) =
+        if isNull text then "" else text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
+
+    /// Wrap content in a CDATA section, splitting any "]]>" so the content cannot close the section early.
+    let toCData (content: string) =
+        let safe = if isNull content then "" else content.Replace("]]>", "]]]]><![CDATA[>")
+        "<![CDATA[" + safe + "]]>"
+
     let create name =
         { Name = name; Attributes = List.empty; Body = None }
 
