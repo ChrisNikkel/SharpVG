@@ -11,19 +11,31 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Setup .NET Core
-      uses: actions/setup-dotnet@v3
+    - uses: actions/checkout@v7
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: 8.x.x
+        dotnet-version: |
+          8.0.x
+          9.0.x
+          10.0.x
     - name: Build with dotnet
       run: dotnet build --configuration Release
     - name: Test with coverage
       run: dotnet test Tests/Tests.fsproj --configuration Release --no-build --collect:"XPlat Code Coverage" --results-directory ./TestResults
     - name: Upload coverage
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: coverage-results
         path: TestResults/
     - name: Package smoke test (install into a fresh app on the lowest supported FSharp.Core)
       run: .github/scripts/package-smoke-test.sh
+    - name: Pack
+      run: dotnet pack SharpVG/SharpVG.fsproj --configuration Release
+    - name: Upload package
+      uses: actions/upload-artifact@v7
+      with:
+        name: nuget-package
+        path: |
+          SharpVG/bin/Release/*.nupkg
+          SharpVG/bin/Release/*.snupkg
