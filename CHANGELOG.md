@@ -4,6 +4,8 @@ All notable changes to SharpVG will be documented in this file.
 
 ## Unreleased
 
+## [1.1.0] - 2026-12-23
+
 ### Security
 - `Text`, `TSpan` and `TextPath` bodies are now XML-escaped on output. Previously, text containing `<` or `&` produced invalid SVG and allowed markup injection (XSS) when rendering untrusted input. **Behavior change:** callers that passed pre-escaped entities (e.g. `&amp;`) or inline markup in text bodies will now see them escaped; pass plain text instead.
 - `Svg.withTitle` and `Svg.withDescription` values are now XML-escaped on output.
