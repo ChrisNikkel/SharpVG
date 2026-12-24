@@ -23,6 +23,7 @@ All notable changes to SharpVG will be documented in this file.
 - `Tag.toCData` — wrap content in a CDATA section safely.
 - `SvgParser.ofGzipStreamWithLimit` — parse SVGZ with a caller-specified decompressed size limit.
 - `SvgParser.maxDepth` — maximum element nesting depth the parser accepts.
+- `SvgParser.sanitize` (`Svg -> Result<Svg, ParseError>`) and `SvgParser.sanitizeString` (`string -> Result<string, ParseError>`) — remove script and active content from untrusted SVG: elements outside a safe allowlist (`script`, `foreignObject`, ...), `on*` handlers, `javascript:`/`vbscript:`/`data:` links, external `use` references, animations targeting `href`/`style`/handlers, and unsafe CSS. The parser itself still does not sanitize.
 - `Markup` module — `isValidName`, `validateName`, `isSafeCssSelector`, `escapeCssIdentifier` helpers.
 
 ### Changed

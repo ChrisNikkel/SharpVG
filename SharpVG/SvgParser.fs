@@ -1312,6 +1312,103 @@ module private SafeXml =
         | _ -> doc
 
 
+module private SvgSanitizer =
+
+    // Allowlist of SVG elements that cannot run script on their own. Anything else
+    // (script, foreignObject, iframe, unknown elements, ...) is removed with its content.
+    let private allowedElements =
+        set [
+            "svg"; "g"; "defs"; "desc"; "title"; "symbol"; "use"; "image"; "switch"; "a"; "view"
+            "circle"; "ellipse"; "line"; "path"; "polygon"; "polyline"; "rect"
+            "text"; "tspan"; "textPath"
+            "linearGradient"; "radialGradient"; "stop"; "pattern"; "clipPath"; "mask"; "marker"
+            "filter"; "feBlend"; "feColorMatrix"; "feComponentTransfer"; "feComposite"; "feConvolveMatrix"
+            "feDiffuseLighting"; "feDisplacementMap"; "feDistantLight"; "feDropShadow"; "feFlood"
+            "feFuncA"; "feFuncB"; "feFuncG"; "feFuncR"; "feGaussianBlur"; "feImage"; "feMerge"
+            "feMergeNode"; "feMorphology"; "feOffset"; "fePointLight"; "feSpecularLighting"
+            "feSpotLight"; "feTile"; "feTurbulence"
+            "style"; "animate"; "animateMotion"; "animateTransform"; "set"; "mpath"
+        ]
+
+    let private animationElements = set [ "animate"; "animateTransform"; "set" ]
+
+    // Strip whitespace and control characters browsers ignore inside URL schemes ("java\tscript:").
+    let private normalizeUrl (value: string) =
+        value
+        |> Seq.filter (fun c -> not (System.Char.IsWhiteSpace c) && not (System.Char.IsControl c))
+        |> Seq.toArray
+        |> System.String
+        |> fun s -> s.ToLowerInvariant()
+
+    let private rasterDataPrefixes =
+        [ "data:image/png"; "data:image/jpeg"; "data:image/jpg"; "data:image/gif"; "data:image/webp"; "data:image/bmp" ]
+
+    let private isSafeHref (elementName: string) (value: string) =
+        let url = normalizeUrl value
+        if url.StartsWith("#") then true
+        else
+            match elementName with
+            | "use" | "textPath" | "mpath" | "linearGradient" | "radialGradient" | "pattern" | "filter" ->
+                false  // only same-document references
+            | "image" | "feImage" ->
+                (rasterDataPrefixes |> List.exists url.StartsWith)
+                || url.StartsWith("https:") || url.StartsWith("http:")
+                || not (url.Contains(":"))
+            | _ ->
+                url.StartsWith("https:") || url.StartsWith("http:") || url.StartsWith("mailto:")
+                || not (url.Contains(":"))
+
+    let private hasUnsafeCss (css: string) =
+        let normalized = normalizeUrl css
+        [ "javascript:"; "vbscript:"; "expression("; "@import"; "behavior:"; "-moz-binding"; "data:text" ]
+        |> List.exists normalized.Contains
+
+    let private isUnsafeAnimation (xel: XElement) =
+        match xel.Attribute(XName.Get "attributeName") with
+        | null -> false
+        | attr ->
+            let name = attr.Value.Trim()
+            let localName = match name.IndexOf(':') with -1 -> name | i -> name.Substring(i + 1)
+            let lower = localName.ToLowerInvariant()
+            lower = "href" || lower.StartsWith("on") || lower = "style"
+
+    let private isUnsafeAttribute (elementName: string) (attr: XAttribute) =
+        let localName = attr.Name.LocalName
+        let lower = localName.ToLowerInvariant()
+        if attr.IsNamespaceDeclaration then false
+        elif lower.StartsWith("on") then true
+        elif attr.Name.NamespaceName = "http://www.w3.org/XML/1998/namespace" && lower = "base" then true
+        elif lower = "href" then not (isSafeHref elementName attr.Value)
+        elif lower = "style" then hasUnsafeCss attr.Value
+        else
+            // Any other attribute carrying a script URL (e.g. animation values/to/from).
+            let value = normalizeUrl attr.Value
+            value.Contains("javascript:") || value.Contains("vbscript:")
+
+    let rec private clean (xel: XElement) =
+        let elementName = xel.Name.LocalName
+        xel.Attributes()
+        |> Seq.filter (isUnsafeAttribute elementName)
+        |> Seq.toList
+        |> List.iter (fun a -> a.Remove())
+        xel.Nodes()
+        |> Seq.toList
+        |> List.iter (fun node ->
+            match node with
+            | :? XElement as child ->
+                let name = child.Name.LocalName
+                if not (allowedElements.Contains name) then child.Remove()
+                elif animationElements.Contains name && isUnsafeAnimation child then child.Remove()
+                elif name = "style" && hasUnsafeCss child.Value then child.Remove()
+                else clean child
+            | :? XProcessingInstruction -> node.Remove()
+            | _ -> ())
+
+    let sanitizeRoot (root: XElement) =
+        clean root
+        root
+
+
 module private SvgHtmlParser =
 
     open System.Text.RegularExpressions
@@ -1462,6 +1559,35 @@ module SvgParser =
 
     /// Extract and parse all SVG elements embedded in an HTML file in Lenient mode.
     let ofHtmlFile (path: string) = ofHtmlFileWith Lenient path
+
+    /// Remove anything in an SVG string that can run script or load active content:
+    /// elements outside a safe allowlist (script, foreignObject, iframe, ...), event-handler
+    /// attributes (on*), javascript:/vbscript:/data: links, external references from use,
+    /// animations that target href/on*/style, and unsafe CSS (@import, expression(), ...).
+    /// Returns the cleaned SVG markup.
+    let sanitizeString (svgString: string) : Result<string, ParseError> =
+        try
+            let doc = SafeXml.parse svgString
+            match doc.Root with
+            | null ->
+                Error { Message = "SVG document has no root element"; ElementName = None }
+            | root when root.Name.LocalName <> "svg" ->
+                Error { Message = sprintf "Root element is '%s', expected 'svg'" root.Name.LocalName; ElementName = Some root.Name.LocalName }
+            | root ->
+                let cleaned = SvgSanitizer.sanitizeRoot root
+                Ok (cleaned.ToString(SaveOptions.DisableFormatting))
+        with ex ->
+            Error { Message = ex.Message; ElementName = None }
+
+    /// Remove script and other active content from an Svg (see sanitizeString). The Svg is
+    /// rendered, cleaned and parsed back, so content already rendered inside anchors and
+    /// definitions is covered too.
+    let sanitize (svg: Svg) : Result<Svg, ParseError> =
+        svg
+        |> Svg.toString
+        |> sanitizeString
+        |> Result.bind ofString
+        |> Result.map _.Value
 
     let stripUnknown (svg: Svg) : Svg =
         let rec stripBody (body: Body) : Body =

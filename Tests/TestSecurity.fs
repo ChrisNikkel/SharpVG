@@ -226,3 +226,116 @@ module TestSecurity =
         let svg = Circle.create center radius |> Element.create |> Svg.ofElement
         let html = svg |> Svg.toHtmlWithCss "t" "a{}</style><script>alert(1)</script>"
         Assert.DoesNotContain("</style><script>", html)
+
+    // --- Sanitizer ---
+
+    let private sanitized (svg: string) =
+        match SvgParser.sanitizeString svg with
+        | Ok output -> output
+        | Error e -> failwithf "sanitize failed: %s" e.Message
+
+    let private wrap body = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">" + body + "</svg>"
+
+    [<Fact>]
+    let ``sanitizeString removes script and foreignObject`` () =
+        let output = sanitized (wrap "<script>alert(1)</script><foreignObject><div xmlns=\"http://www.w3.org/1999/xhtml\">x</div></foreignObject><circle r=\"1\"/>")
+        Assert.DoesNotContain("script", output)
+        Assert.DoesNotContain("foreignObject", output)
+        Assert.Contains("<circle", output)
+
+    [<Fact>]
+    let ``sanitizeString removes script nested inside anchors and defs`` () =
+        let output = sanitized (wrap "<a href=\"#x\"><script>alert(1)</script></a><defs><g><script>alert(2)</script></g></defs>")
+        Assert.DoesNotContain("script", output)
+
+    [<Fact>]
+    let ``sanitizeString removes event handler attributes`` () =
+        let output = sanitized ("<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"><rect ONCLICK=\"alert(2)\" width=\"1\" height=\"1\"/></svg>")
+        Assert.DoesNotContain("alert", output)
+        Assert.Contains("<rect", output)
+
+    [<Theory>]
+    [<InlineData("javascript:alert(1)")>]
+    [<InlineData(" JavaScript:alert(1)")>]
+    [<InlineData("java&#9;script:alert(1)")>]
+    [<InlineData("vbscript:msgbox(1)")>]
+    [<InlineData("data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;")>]
+    let ``sanitizeString removes dangerous anchor links`` (url: string) =
+        let output = sanitized (wrap ("<a href=\"" + url + "\"><rect width=\"1\" height=\"1\"/></a><a xlink:href=\"" + url + "\"><rect width=\"1\" height=\"1\"/></a>"))
+        Assert.DoesNotContain("href", output)
+        Assert.Contains("<rect", output)
+
+    [<Fact>]
+    let ``sanitizeString keeps safe links and fragment references`` () =
+        let output = sanitized (wrap "<a href=\"https://example.com/page\"><rect width=\"1\" height=\"1\"/></a><use href=\"#shape\"/>")
+        Assert.Contains("href=\"https://example.com/page\"", output)
+        Assert.Contains("href=\"#shape\"", output)
+
+    [<Fact>]
+    let ``sanitizeString removes external use references`` () =
+        let output = sanitized (wrap "<use href=\"https://evil.example/sprite.svg#x\"/>")
+        Assert.DoesNotContain("evil.example", output)
+
+    [<Fact>]
+    let ``sanitizeString keeps raster data images and drops svg data images`` () =
+        let output = sanitized (wrap "<image href=\"data:image/png;base64,AAAA\" width=\"1\" height=\"1\"/><image href=\"data:image/svg+xml;base64,AAAA\" width=\"1\" height=\"1\"/>")
+        Assert.Contains("data:image/png", output)
+        Assert.DoesNotContain("svg+xml", output)
+
+    [<Fact>]
+    let ``sanitizeString removes animations that target href or handlers`` () =
+        let body =
+            "<a href=\"#x\"><set attributeName=\"href\" to=\"javascript:alert(1)\"/>"
+            + "<animate attributeName=\"xlink:href\" values=\"#a;#b\"/>"
+            + "<animate attributeName=\"onclick\" to=\"alert(1)\"/>"
+            + "<animate attributeName=\"opacity\" from=\"0\" to=\"1\" dur=\"1s\"/>"
+            + "<rect width=\"1\" height=\"1\"/></a>"
+        let output = sanitized (wrap body)
+        Assert.DoesNotContain("<set", output)
+        Assert.DoesNotContain("onclick", output)
+        Assert.DoesNotContain("xlink:href", output)
+        Assert.Contains("attributeName=\"opacity\"", output)
+
+    [<Fact>]
+    let ``sanitizeString removes unsafe CSS`` () =
+        let output = sanitized (wrap "<style>@import url(https://evil.example/x.css);</style><rect style=\"fill:url(javascript:alert(1))\" width=\"1\" height=\"1\"/><style>.a{fill:red}</style>")
+        Assert.DoesNotContain("@import", output)
+        Assert.DoesNotContain("javascript", output)
+        Assert.Contains(".a{fill:red}", output)
+
+    [<Fact>]
+    let ``sanitizeString rejects non-svg root`` () =
+        Assert.True(Result.isError (SvgParser.sanitizeString "<html><body/></html>"))
+
+    [<Fact>]
+    let ``sanitize cleans a parsed Svg including anchor bodies`` () =
+        let input = wrap "<a href=\"javascript:alert(1)\"><script>alert(2)</script><circle cx=\"1\" cy=\"1\" r=\"1\"/></a>"
+        match SvgParser.ofString input |> Result.bind (fun r -> SvgParser.sanitize r.Value) with
+        | Error e -> failwithf "sanitize failed: %s" e.Message
+        | Ok svg ->
+            let output = Svg.toString svg
+            Assert.DoesNotContain("script", output)
+            Assert.DoesNotContain("javascript", output)
+            Assert.Contains("<circle", output)
+
+    [<Fact>]
+    let ``sanitize keeps an ordinary drawing intact`` () =
+        let center = Point.ofInts (50, 50)
+        let radius = Length.ofInt 30
+        let fillColor = Color.ofName Colors.Red
+        let style = Style.createWithFill fillColor
+        let original = Circle.create center radius |> Element.createWithStyle style |> Svg.ofElement
+        match SvgParser.sanitize original with
+        | Error e -> failwithf "sanitize failed: %s" e.Message
+        | Ok svg -> Assert.Equal(Svg.toString original, Svg.toString svg)
+
+    // Wiki: SvgParser page — Sanitize untrusted SVG example
+    [<Fact>]
+    let ``SvgParser wiki - sanitize untrusted SVG`` () =
+        let uploaded = "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"><script>alert(2)</script><circle cx=\"50\" cy=\"50\" r=\"30\"/></svg>"
+        match SvgParser.ofString uploaded |> Result.bind (fun result -> SvgParser.sanitize result.Value) with
+        | Error e -> failwithf "Error: %s" e.Message
+        | Ok safeSvg ->
+            let output = safeSvg |> Svg.toString
+            Assert.DoesNotContain("alert", output)
+            Assert.Contains("<circle", output)
