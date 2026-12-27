@@ -339,3 +339,134 @@ module TestSecurity =
             let output = safeSvg |> Svg.toString
             Assert.DoesNotContain("alert", output)
             Assert.Contains("<circle", output)
+
+    // --- mXSS, namespace, CSS escape and url() sanitizer hardening ---
+
+    [<Fact>]
+    let ``sanitizeString blocks mXSS via style inside desc or title`` () =
+        let descPayload = wrap "<desc><style><![CDATA[</style><script>alert(1)</script>]]></style>safe caption</desc><circle r=\"1\"/>"
+        let descOut = sanitized descPayload
+        Assert.DoesNotContain("<style", descOut)
+        Assert.DoesNotContain("<script", descOut)
+        Assert.Contains("<desc>safe caption</desc>", descOut)
+
+        let titlePayload = wrap "<title><style><!-- </style><img src=x onerror=alert(1)> --></style>My Title</title>"
+        let titleOut = sanitized titlePayload
+        Assert.DoesNotContain("<style", titleOut)
+        Assert.DoesNotContain("onerror", titleOut)
+        Assert.Contains("<title>My Title</title>", titleOut)
+
+    [<Fact>]
+    let ``sanitizeString drops style containing angle brackets and unwraps safe CDATA`` () =
+        let badStyle = sanitized (wrap "<style><![CDATA[</style><script>alert(1)</script>]]></style><circle r=\"1\"/>")
+        Assert.DoesNotContain("<style", badStyle)
+        Assert.DoesNotContain("<script", badStyle)
+
+        let goodStyle = sanitized (wrap "<style><![CDATA[.a{fill:red}]]></style><circle r=\"1\"/>")
+        Assert.DoesNotContain("CDATA", goodStyle)
+        Assert.Contains("<style>.a{fill:red}</style>", goodStyle)
+
+    [<Fact>]
+    let ``sanitizeString enforces SVG namespace on root and child elements`` () =
+        let xhtmlRoot = "<svg xmlns=\"http://www.w3.org/1999/xhtml\"><circle r=\"1\"/></svg>"
+        Assert.True(Result.isError (SvgParser.sanitizeString xhtmlRoot))
+
+        let xhtmlChild = sanitized "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"><a xmlns=\"http://www.w3.org/1999/xhtml\" href=\"https://example.com\"><rect width=\"1\" height=\"1\"/></a><circle r=\"1\"/></svg>"
+        Assert.DoesNotContain("xhtml", xhtmlChild)
+        Assert.DoesNotContain("<a", xhtmlChild)
+        Assert.Contains("<circle", xhtmlChild)
+
+    [<Theory>]
+    [<InlineData("@/*x*/import url(https://evil.example/x.css);")>]
+    [<InlineData("@\\69 mport url(https://evil.example/x.css);")>]
+    [<InlineData("rect{fill:url(java\\73 cript:alert(1))}")>]
+    [<InlineData("rect{background:url(data:image/svg+xml;base64,AAAA)}")>]
+    [<InlineData("rect{fill:url(https://evil.example/x.svg#g)}")>]
+    [<InlineData("rect{background:image-set(\"https://evil.example/x.png\" 1x)}")>]
+    let ``sanitizeString removes obfuscated and external CSS`` (css: string) =
+        let output = sanitized (wrap ("<style>" + css + "</style><rect width=\"1\" height=\"1\"/>"))
+        Assert.DoesNotContain("<style", output)
+        Assert.Contains("<rect", output)
+
+    [<Fact>]
+    let ``sanitizeString keeps same-document url references in CSS and attributes`` () =
+        let output = sanitized (wrap "<style>.a{fill:url(#grad1)}</style><rect filter=\"url(#blur)\" width=\"1\" height=\"1\"/>")
+        Assert.Contains("url(#grad1)", output)
+        Assert.Contains("filter=\"url(#blur)\"", output)
+
+    [<Fact>]
+    let ``sanitizeString strips external url references from presentation and animation attributes`` () =
+        let output = sanitized (wrap "<rect filter=\"url(https://evil.example/x.svg#f)\" width=\"1\" height=\"1\"/><animate href=\"https://evil.example/x\" attributeName=\"opacity\" to=\"1\"/>")
+        Assert.DoesNotContain("evil.example", output)
+        Assert.Contains("<rect", output)
+
+    [<Fact>]
+    let ``sanitizeString rejects malformed raster data URI prefix`` () =
+        let output = sanitized (wrap "<image href=\"data:image/png+xml;base64,AAAA\" width=\"1\" height=\"1\"/>")
+        Assert.DoesNotContain("href", output)
+
+    // --- Name validation, null safety, eager style checks, editing splice ---
+
+    [<Theory>]
+    [<InlineData("?xml-stylesheet")>]
+    [<InlineData("!--")>]
+    [<InlineData("![CDATA[")>]
+    [<InlineData("123bad")>]
+    [<InlineData("foo:bar:baz")>]
+    [<InlineData("foo:")>]
+    [<InlineData(":foo")>]
+    let ``Markup.isValidName rejects XML syntax smuggling names`` (badName: string) =
+        Assert.False(Markup.isValidName badName)
+        Assert.Throws<System.ArgumentException>(fun () -> RawElement.create badName [] [] |> ignore) |> ignore
+        Assert.Throws<System.ArgumentException>(fun () -> Tag.create badName |> ignore) |> ignore
+
+    [<Fact>]
+    let ``Attribute.toString handles null value safely`` () =
+        let attribute = Attribute.createXML "data-x" null
+        Assert.Equal("data-x=\"\"", Attribute.toString attribute)
+
+    [<Fact>]
+    let ``Style.createNamed validates CSS selector eagerly`` () =
+        let fillColor = Color.ofName Colors.Red
+        let strokeColor = Color.ofName Colors.Blue
+        Assert.Throws<System.ArgumentException>(fun () ->
+            Style.createNamed fillColor strokeColor Length.one 1.0 1.0 "a{}*{fill:red}" |> ignore) |> ignore
+
+    [<Fact>]
+    let ``Svg.toStringForEditing only splices before final closing svg tag`` () =
+        let raw = RawElement.create "metadata" [] [ RawText "</svg>" ]
+        let defs = { SvgDefinitions.create with Contents = Seq.singleton (RawDef raw) }
+        let center = Point.ofInts (10, 10)
+        let radius = Length.ofInt 5
+        let circle = Circle.create center radius |> Element.create
+        let svg = Svg.ofElement circle |> Svg.withDefinitions defs
+        let edited = Svg.toStringForEditing svg
+        Assert.Contains("<metadata>&lt;/svg&gt;</metadata>", edited)
+        Assert.Contains("data-edit-id=\"0\"", edited)
+
+    // --- Algorithmic complexity DoS guards ---
+
+    [<Fact>]
+    let ``Parser handles repeated unclosed CSS comments and unclosed svg tags linearly`` () =
+        let css = String.replicate 10000 "/*"
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>" + css + "</style><circle cx=\"1\" cy=\"1\" r=\"1\"/></svg>"
+        match SvgParser.ofString svg with
+        | Error e -> failwithf "parse failed: %s" e.Message
+        | Ok result -> Assert.Contains("<circle", Svg.toString result.Value)
+
+        let malformedHtml = "<html><body>" + String.replicate 10000 "<svg>" + "</body></html>"
+        Assert.Empty(SvgParser.ofHtmlString malformedHtml)
+
+    [<Fact>]
+    let ``Parser handles large path data and defs without stack overflow`` () =
+        let segments = String.replicate 5000 " 1 2"
+        let pathSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M 0 0 L" + segments + "\"/></svg>"
+        match SvgParser.ofString pathSvg with
+        | Error e -> failwithf "parse failed: %s" e.Message
+        | Ok result -> Assert.Contains("<path", Svg.toString result.Value)
+
+        let manyDefs = String.replicate 5000 "<circle cx=\"1\" cy=\"1\" r=\"1\"/>"
+        let defsSvg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><defs>" + manyDefs + "</defs></svg>"
+        match SvgParser.ofString defsSvg with
+        | Error e -> failwithf "parse failed: %s" e.Message
+        | Ok result -> Assert.Contains("<defs>", Svg.toString result.Value)

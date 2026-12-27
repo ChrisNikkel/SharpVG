@@ -4,6 +4,19 @@ All notable changes to SharpVG will be documented in this file.
 
 ## Unreleased
 
+### Security
+- `SvgParser.sanitizeString` and `SvgParser.sanitize` now enforce the SVG namespace on root and child elements, strip non-SVG/non-xlink namespace declarations, flatten `<title>` and `<desc>` to plain text (blocking HTML5 integration-point mXSS), strip XML comments, unwrap CDATA to text, and reject `<style>` blocks containing `<`.
+- `SvgParser.sanitizeString` now strips CSS comments and decodes CSS backslash escapes before inspecting styles, rejects `image-set(` and non-fragment `url(...)` targets in CSS and presentation attributes, restricts animation `href` to same-document `#` references, and requires a `;` or `,` delimiter after raster `data:image/*` MIME types.
+- `Markup.isValidName` now enforces XML Name start/character rules (blocking `?`, `!`, leading digits, and multiple colons), and `Tag.create*` validates element names.
+- `Style.createNamed` now validates the CSS selector eagerly, matching `Style.withName`.
+- Fixed O(N²) CPU/memory bottlenecks and `Seq.append` stack-overflow crashes in `SvgParser` on large paths, many `<defs>` children, many sibling elements/warnings, unclosed CSS comments, and malformed HTML with unclosed `<svg>` tags.
+
+### Fixed
+- `Animation` now emits the standard `calcMode` attribute (with `Animation.withCalculationMode` and implicit `spline` when `keySplines` are set).
+- `Color.ofHex` and `Color.ofSmallHex` now preserve leading zeros.
+- `Attribute.toString` safely handles `null` values.
+- `Svg.toStringForEditing` now splices the annotated body only before the final closing `</svg>` tag.
+
 ## [1.1.1] - 2026-12-24
 
 ### Fixed

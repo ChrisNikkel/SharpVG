@@ -27,16 +27,36 @@ module Tag =
         "<![CDATA[" + safe + "]]>"
 
     let create name =
-        { Name = name; Attributes = List.empty; Body = None }
+        Markup.validateName "element" name
+        {
+            Name = name
+            Attributes = List.empty
+            Body = None
+        }
 
     let createWithAttribute name attribute =
-        { Name = name; Attributes = List.singleton attribute ; Body = None }
+        Markup.validateName "element" name
+        {
+            Name = name
+            Attributes = List.singleton attribute
+            Body = None
+        }
 
     let createWithAttributes name attributes =
-        { Name = name; Attributes = attributes ; Body = None }
+        Markup.validateName "element" name
+        {
+            Name = name
+            Attributes = attributes
+            Body = None
+        }
 
     let createWithBody name body =
-        { Name = name; Attributes = List.empty; Body = body }
+        Markup.validateName "element" name
+        {
+            Name = name
+            Attributes = List.empty
+            Body = body
+        }
 
     let withAttribute attribute tag =
         { tag with Attributes = List.singleton attribute }

@@ -213,7 +213,11 @@ module Svg =
         // Reuse Svg.toString for the SVG wrapper (attributes, defs, styles, title, desc)
         // then splice in the annotated body.
         let shell = { svg with Body = Seq.empty } |> toString
-        shell.Replace("</svg>", annotatedBody + "</svg>")
+        let closeIndex = shell.LastIndexOf("</svg>", System.StringComparison.Ordinal)
+        if closeIndex >= 0 then
+            shell.Substring(0, closeIndex) + annotatedBody + shell.Substring(closeIndex)
+        else
+            shell
 
     /// Renders a full HTML page with `data-edit-id` attributes injected for editor use.
     let toHtmlForEditing (title: string) (svg: Svg) : string =

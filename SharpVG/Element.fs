@@ -14,16 +14,23 @@ type Element = {
         Animations: seq<Animation>
     }
 with
+    static member private emptyRawTag =
+        {
+            Name = ""
+            Attributes = List.empty
+            Body = None
+        }
+
     static member ToTag element =
         match element.Content with
         | TagContent t -> t
-        | RawContent _ -> Tag.create ""
+        | RawContent _ -> Element.emptyRawTag
 
     static member ToFullTag element =
         let baseTag =
             match element.Content with
             | TagContent t -> t
-            | RawContent _ -> Tag.create ""
+            | RawContent _ -> Element.emptyRawTag
 
         let styleClass =
             match element.Style with

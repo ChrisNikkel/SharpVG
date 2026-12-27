@@ -220,7 +220,17 @@ module Style =
         { empty with Fill = Some(fill); Stroke = Some(stroke); StrokeWidth = Some(strokeWidth); Opacity = Some(opacity); FillOpacity = Some(fillOpacity) }
 
     let createNamed fill stroke strokeWidth opacity fillOpacity name =
-        { empty with Fill = Some(fill); Stroke = Some(stroke); StrokeWidth = Some(strokeWidth); Opacity = Some(opacity); FillOpacity = Some(fillOpacity); Name = Option.ofObj name }
+        if not (isNull name) && not (Markup.isSafeCssSelector name) then
+            invalidArg "name" (sprintf "Unsafe style name for a CSS selector: %A" name)
+        {
+            empty with
+                Fill = Some(fill)
+                Stroke = Some(stroke)
+                StrokeWidth = Some(strokeWidth)
+                Opacity = Some(opacity)
+                FillOpacity = Some(fillOpacity)
+                Name = Option.ofObj name
+        }
 
     let createWithFill fill =
         empty |> withFill fill

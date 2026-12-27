@@ -55,7 +55,14 @@ module private SvgParserHelpers =
         { state with CssRules = state.CssRules @ rules }
 
     let warnState msg elementName (state: ParseState) : ParseState =
-        { state with Warnings = state.Warnings @ [{ Message = msg; ElementName = elementName }] }
+        {
+            state with
+                Warnings =
+                    {
+                        Message = msg
+                        ElementName = elementName
+                    } :: state.Warnings
+        }
 
     // Active patterns — El returns unit so | El "circle" -> works without a binding variable
     let (|El|_|) name (xel: XElement) =
@@ -339,11 +346,29 @@ module private SvgParserHelpers =
 
         if merged = Style.empty then None else Some merged
 
+    /// Remove CSS /* ... */ comments in linear time (avoids regex backtracking on unclosed /*).
+    let stripCssComments (css: string) : string =
+        if not (css.Contains("/*")) then css
+        else
+            let sb = System.Text.StringBuilder(css.Length)
+            let mutable i = 0
+            while i < css.Length do
+                if i + 1 < css.Length && css.[i] = '/' && css.[i + 1] = '*' then
+                    let closeIdx = css.IndexOf("*/", i + 2, StringComparison.Ordinal)
+                    if closeIdx < 0 then
+                        i <- css.Length
+                    else
+                        i <- closeIdx + 2
+                else
+                    sb.Append(css.[i]) |> ignore
+                    i <- i + 1
+            sb.ToString()
+
     /// Parse a CSS text block into (selector, Style) pairs.
     /// Supports class selectors (.foo), element-type selectors (circle), and
     /// multi-selector rules (circle, .foo). Comments are stripped first.
     let parseCssBlock (css: string) : (string * Style) list =
-        let noComments = Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline)
+        let noComments = stripCssComments css
         Regex.Matches(noComments, @"([^{]+)\{([^}]*)\}", RegexOptions.Singleline)
         |> Seq.cast<Match>
         |> Seq.toList
@@ -493,70 +518,75 @@ module private SvgParserHelpers =
 
         let rec takeNumbers acc remaining =
             match remaining with
-            | t :: rest when not (isCmd t) -> takeNumbers (acc @ [t]) rest
-            | _ -> (acc, remaining)
+            | t :: rest when not (isCmd t) -> takeNumbers (t :: acc) rest
+            | _ -> (List.rev acc, remaining)
 
-        let rec consume (tokens: string list) (path: Path) : Path =
+        let rec consume (tokens: string list) (acc: PathPart list) : PathPart list =
             match tokens with
-            | [] -> path
+            | [] -> List.rev acc
             | cmd :: rest when isCmd cmd ->
                 let positioning = if Char.IsUpper cmd.[0] then Absolute else Relative
                 let (nums, remaining) = takeNumbers [] rest
                 let updated =
                     match cmd.ToUpperInvariant() with
                     | "Z" ->
-                        Path.addClosePath path
+                        ClosePath :: acc
                     | "M" ->
                         nums |> List.chunkBySize 2 |> List.fold (fun p chunk ->
                             match chunk with
-                            | [x; y] -> Path.addMoveTo positioning (asPoint x y) p
-                            | _ -> p) path
+                            | [x; y] -> RelativePathPart(positioning, MoveTo(Seq.singleton (asPoint x y))) :: p
+                            | _ -> p) acc
                     | "L" ->
                         nums |> List.chunkBySize 2 |> List.fold (fun p chunk ->
                             match chunk with
-                            | [x; y] -> Path.addLineTo positioning (asPoint x y) p
-                            | _ -> p) path
+                            | [x; y] -> RelativePathPart(positioning, LineTo(Seq.singleton (asPoint x y))) :: p
+                            | _ -> p) acc
                     | "H" ->
-                        nums |> List.fold (fun p n -> Path.addHorizontalLineTo positioning (asLength n) p) path
+                        nums |> List.fold (fun p n -> RelativePathPart(positioning, HorizontalLineTo(Seq.singleton (asLength n))) :: p) acc
                     | "V" ->
-                        nums |> List.fold (fun p n -> Path.addVerticalLineTo positioning (asLength n) p) path
+                        nums |> List.fold (fun p n -> RelativePathPart(positioning, VerticalLineTo(Seq.singleton (asLength n))) :: p) acc
                     | "C" ->
                         nums |> List.chunkBySize 6 |> List.fold (fun p chunk ->
                             match chunk with
                             | [x1; y1; x2; y2; x; y] ->
-                                Path.addCubicBezierCurveTo positioning (asPoint x1 y1) (asPoint x2 y2) (asPoint x y) p
-                            | _ -> p) path
+                                RelativePathPart(positioning, CubicBezierCurveTo(Seq.singleton (asPoint x1 y1, asPoint x2 y2, asPoint x y))) :: p
+                            | _ -> p) acc
                     | "S" ->
                         nums |> List.chunkBySize 4 |> List.fold (fun p chunk ->
                             match chunk with
                             | [x2; y2; x; y] ->
-                                Path.addSmoothCubicBezierCurveTo positioning (asPoint x2 y2) (asPoint x y) p
-                            | _ -> p) path
+                                RelativePathPart(positioning, SmoothCubicBezierCurveTo(Seq.singleton (asPoint x2 y2, asPoint x y))) :: p
+                            | _ -> p) acc
                     | "Q" ->
                         nums |> List.chunkBySize 4 |> List.fold (fun p chunk ->
                             match chunk with
                             | [x1; y1; x; y] ->
-                                Path.addQuadraticBezierCurveTo positioning (asPoint x1 y1) (asPoint x y) p
-                            | _ -> p) path
+                                RelativePathPart(positioning, QuadraticBezierCurveTo(Seq.singleton (asPoint x1 y1, asPoint x y))) :: p
+                            | _ -> p) acc
                     | "T" ->
                         nums |> List.chunkBySize 2 |> List.fold (fun p chunk ->
                             match chunk with
-                            | [x; y] -> Path.addSmoothQuadraticBezierCurveTo positioning (asPoint x y) p
-                            | _ -> p) path
+                            | [x; y] -> RelativePathPart(positioning, SmoothQuadraticBezierCurveTo(Seq.singleton (asPoint x y))) :: p
+                            | _ -> p) acc
                     | "A" ->
                         nums |> List.chunkBySize 7 |> List.fold (fun p chunk ->
                             match chunk with
                             | [rx; ry; rot; largeArc; sweep; x; y] ->
-                                Path.addEllipticalArcCurveTo positioning
-                                    (asPoint rx ry) (parseFloat rot)
-                                    (largeArc = "1") (sweep = "1")
-                                    (asPoint x y) p
-                            | _ -> p) path
-                    | _ -> path
+                                let arcParam =
+                                    {
+                                        Radius = asPoint rx ry
+                                        RotationXAxis = parseFloat rot
+                                        LargeArc = (largeArc = "1")
+                                        Sweep = (sweep = "1")
+                                        Point = asPoint x y
+                                    }
+                                RelativePathPart(positioning, EllipticalArcCurveTo(Seq.singleton arcParam)) :: p
+                            | _ -> p) acc
+                    | _ -> acc
                 consume remaining updated
-            | _ :: rest -> consume rest path
+            | _ :: rest -> consume rest acc
 
-        consume tokens Path.empty
+        { PathParts = consume tokens [] |> Seq.ofList }
 
 
 module private SvgElementParsers =
@@ -711,11 +741,12 @@ module private SvgElementParsers =
         GroupElement.Element (Element.ofRaw raw), state
 
     let rec parseGroup (xel: XElement) (state: ParseState) : SharpVG.Group * ParseState =
-        let (children, finalState) =
+        let (childrenRev, finalState) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
 
         let name =
             xel.Attribute(XName.Get "id") |> Option.ofObj |> Option.map _.Value
@@ -752,11 +783,12 @@ module private SvgElementParsers =
 
     and parseAnchor (xel: XElement) (state: ParseState) : GroupElement * ParseState =
         let url = tryHref xel |> Option.defaultValue ""
-        let (children, finalState) =
+        let (childrenRev, finalState) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
         let elements =
             children |> List.choose (function GroupElement.Element e -> Some e | _ -> None)
         let anchor = Anchor.create url |> Anchor.withBody (elements |> Seq.ofList)
@@ -835,11 +867,12 @@ module private SvgElementParsers =
 
     let parseClipPath (xel: XElement) (state: ParseState) : SvgDefinitions * ParseState -> SvgDefinitions * ParseState =
         let elemId = tryAttr "id" xel |> Option.defaultValue ""
-        let (children, _) =
+        let (childrenRev, _) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
         let elements = children |> List.choose (function GroupElement.Element e -> Some e | _ -> None)
         let clipPath =
             ClipPath.create elemId
@@ -849,11 +882,12 @@ module private SvgElementParsers =
 
     let parseMask (xel: XElement) (state: ParseState) : SvgDefinitions * ParseState -> SvgDefinitions * ParseState =
         let elemId = tryAttr "id" xel |> Option.defaultValue ""
-        let (children, _) =
+        let (childrenRev, _) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
         let elements = children |> List.choose (function GroupElement.Element e -> Some e | _ -> None)
         let location =
             match xel with
@@ -878,11 +912,12 @@ module private SvgElementParsers =
 
     let parsePattern (xel: XElement) (state: ParseState) : SvgDefinitions * ParseState -> SvgDefinitions * ParseState =
         let elemId = tryAttr "id" xel |> Option.defaultValue ""
-        let (children, _) =
+        let (childrenRev, _) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
         let elements = children |> List.choose (function GroupElement.Element e -> Some e | _ -> None)
         let position =
             match xel with
@@ -909,11 +944,12 @@ module private SvgElementParsers =
 
     let parseMarker (xel: XElement) (state: ParseState) : SvgDefinitions * ParseState -> SvgDefinitions * ParseState =
         let elemId = tryAttr "id" xel |> Option.defaultValue ""
-        let (children, _) =
+        let (childrenRev, _) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
         let elements = children |> List.choose (function GroupElement.Element e -> Some e | _ -> None)
         let viewBox = tryAttr "viewBox" xel |> Option.bind tryParseViewBox
         let refPoint =
@@ -1092,11 +1128,12 @@ module private SvgElementParsers =
         fun (defs, s) -> SvgDefinitions.addFilter filter defs, s
 
     let parseSymbol (xel: XElement) (state: ParseState) : SvgDefinitions * ParseState -> SvgDefinitions * ParseState =
-        let (children, _) =
+        let (childrenRev, _) =
             xel.Elements()
             |> Seq.fold (fun (acc, s) child ->
                 let (ge, s2) = parseElement child s
-                (acc @ [ge], s2)) ([], state)
+                (ge :: acc, s2)) ([], state)
+        let children = List.rev childrenRev
         let elements = children |> List.choose (function GroupElement.Element e -> Some e | _ -> None)
         let viewBox =
             tryAttr "viewBox" xel |> Option.bind tryParseViewBox
@@ -1124,41 +1161,48 @@ module private SvgElementParsers =
                 SvgDefinitions.addSymbol symbol defs, s
 
     let parseDefs (xel: XElement) (state: ParseState) : SvgDefinitions * ParseState =
-        xel.Elements()
-        |> Seq.fold (fun (defs, s) child ->
-            match child with
-            | El "g" ->
-                let (group, s2) = parseGroup child s
-                SvgDefinitions.addGroup group defs, s2
-            | El "linearGradient"  -> parseLinearGradient child s (defs, s)
-            | El "radialGradient"  -> parseRadialGradient child s (defs, s)
-            | El "clipPath"        -> parseClipPath child s (defs, s)
-            | El "mask"            -> parseMask child s (defs, s)
-            | El "pattern"         -> parsePattern child s (defs, s)
-            | El "marker"          -> parseMarker child s (defs, s)
-            | El "filter"          -> parseFilter child s (defs, s)
-            | El "symbol"          -> parseSymbol child s (defs, s)
-            | El "style"           -> defs, addCssRules (parseCssBlock child.Value) s
-            | El "circle" | El "ellipse" | El "rect" | El "line"
-            | El "path"   | El "polygon" | El "polyline" | El "text"
-            | El "image"  | El "use" ->
-                let (ge, s2) = parseElement child s
-                match ge with
-                | GroupElement.Element e -> SvgDefinitions.addElement e defs, s2
-                | _ -> defs, s2
-            | _ ->
-                let s =
-                    match s.Mode with
-                    | Strict -> warnState (sprintf "Unknown definition element '%s'" child.Name.LocalName) (Some child.Name.LocalName) s
-                    | Lenient -> s
-                let attrs =
-                    child.Attributes()
-                    |> Seq.map (fun a -> Attribute.createXML a.Name.LocalName a.Value)
-                    |> Seq.toList
-                let raw = RawElement.create child.Name.LocalName attrs []
-                let contents = Seq.append defs.Contents (Seq.singleton (RawDef raw))
-                { defs with Contents = contents }, s)
-            (SvgDefinitions.create, state)
+        let items = System.Collections.Generic.List<SvgDefinitionsContent>()
+        let addFrom (singleDefs: SvgDefinitions, s2) =
+            items.AddRange(singleDefs.Contents)
+            s2
+        let finalState =
+            xel.Elements()
+            |> Seq.fold (fun s child ->
+                match child with
+                | El "g" ->
+                    let (group, s2) = parseGroup child s
+                    items.Add(GroupDef group)
+                    s2
+                | El "linearGradient"  -> parseLinearGradient child s (SvgDefinitions.create, s) |> addFrom
+                | El "radialGradient"  -> parseRadialGradient child s (SvgDefinitions.create, s) |> addFrom
+                | El "clipPath"        -> parseClipPath child s (SvgDefinitions.create, s) |> addFrom
+                | El "mask"            -> parseMask child s (SvgDefinitions.create, s) |> addFrom
+                | El "pattern"         -> parsePattern child s (SvgDefinitions.create, s) |> addFrom
+                | El "marker"          -> parseMarker child s (SvgDefinitions.create, s) |> addFrom
+                | El "filter"          -> parseFilter child s (SvgDefinitions.create, s) |> addFrom
+                | El "symbol"          -> parseSymbol child s (SvgDefinitions.create, s) |> addFrom
+                | El "style"           -> addCssRules (parseCssBlock child.Value) s
+                | El "circle" | El "ellipse" | El "rect" | El "line"
+                | El "path"   | El "polygon" | El "polyline" | El "text"
+                | El "image"  | El "use" ->
+                    let (ge, s2) = parseElement child s
+                    match ge with
+                    | GroupElement.Element e -> items.Add(ElementDef e); s2
+                    | _ -> s2
+                | _ ->
+                    let s =
+                        match s.Mode with
+                        | Strict -> warnState (sprintf "Unknown definition element '%s'" child.Name.LocalName) (Some child.Name.LocalName) s
+                        | Lenient -> s
+                    let attrs =
+                        child.Attributes()
+                        |> Seq.map (fun a -> Attribute.createXML a.Name.LocalName a.Value)
+                        |> Seq.toList
+                    let raw = RawElement.create child.Name.LocalName attrs []
+                    items.Add(RawDef raw)
+                    s)
+                state
+        { Contents = items.ToArray() |> Seq.ofArray }, finalState
 
 
 module private SvgRootParser =
@@ -1209,19 +1253,21 @@ module private SvgRootParser =
         let defsElements = root.Elements() |> Seq.filter (fun e -> e.Name.LocalName = "defs") |> Seq.toList
         let bodyElements = root.Elements() |> Seq.filter (fun e -> not (excludedLocally.Contains(e.Name.LocalName))) |> Seq.toList
 
-        let (definitions, stateAfterDefs) =
+        let allDefItems = System.Collections.Generic.List<SvgDefinitionsContent>()
+        let stateAfterDefs =
             defsElements
-            |> List.fold (fun (defs, s) defsEl ->
+            |> List.fold (fun s defsEl ->
                 let (parsed, s2) = SvgElementParsers.parseDefs defsEl s
-                let merged =
-                    { defs with Contents = Seq.append defs.Contents parsed.Contents }
-                merged, s2) (SvgDefinitions.create, stateWithCss)
+                allDefItems.AddRange(parsed.Contents)
+                s2) stateWithCss
+        let definitions = { Contents = allDefItems.ToArray() |> Seq.ofArray }
 
-        let (children, finalState) =
+        let (childrenRev, finalState) =
             bodyElements
             |> List.fold (fun (acc, s) child ->
                 let (ge, s2) = SvgElementParsers.parseElement child s
-                (acc @ [ge], s2)) ([], stateAfterDefs)
+                (ge :: acc, s2)) ([], stateAfterDefs)
+        let children = List.rev childrenRev
 
         let width =
             root.Attribute(XName.Get "width") |> Option.ofObj
@@ -1269,7 +1315,11 @@ module private SvgRootParser =
             if finalState.CssRules.IsEmpty then baseSvg
             else Svg.mapElements (applySheetToElement finalState.CssRules) baseSvg
 
-        Ok { Value = svg; Warnings = finalState.Warnings }
+        Ok
+            {
+                Value = svg
+                Warnings = List.rev finalState.Warnings
+            }
 
 
 module private SafeXml =
@@ -1314,6 +1364,16 @@ module private SafeXml =
 
 module private SvgSanitizer =
 
+    let svgNs = "http://www.w3.org/2000/svg"
+    let private xlinkNs = "http://www.w3.org/1999/xlink"
+    let private xmlNs = "http://www.w3.org/XML/1998/namespace"
+
+    let isAllowedSvgNamespace (ns: string) =
+        ns = "" || ns = svgNs
+
+    let private isAllowedAttrNamespace (ns: string) =
+        ns = "" || ns = svgNs || ns = xlinkNs || ns = xmlNs
+
     // Allowlist of SVG elements that cannot run script on their own. Anything else
     // (script, foreignObject, iframe, unknown elements, ...) is removed with its content.
     let private allowedElements =
@@ -1330,6 +1390,10 @@ module private SvgSanitizer =
             "style"; "animate"; "animateMotion"; "animateTransform"; "set"; "mpath"
         ]
 
+    // In HTML5, <title> and <desc> inside <svg> are HTML integration points where child
+    // elements (like <style>) switch back to HTML parsing (mXSS risk). Keep text only.
+    let private textOnlyElements = set [ "title"; "desc" ]
+
     let private animationElements = set [ "animate"; "animateTransform"; "set" ]
 
     // Strip whitespace and control characters browsers ignore inside URL schemes ("java\tscript:").
@@ -1340,18 +1404,103 @@ module private SvgSanitizer =
         |> System.String
         |> fun s -> s.ToLowerInvariant()
 
+    // Decode CSS backslash escapes (e.g. \69 -> 'i', \i -> 'i') so obfuscated keywords
+    // and schemes cannot bypass CSS inspection.
+    let private decodeCssEscapes (css: string) : string =
+        if not (css.Contains("\\")) then css
+        else
+            let isHex c =
+                (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+            let sb = System.Text.StringBuilder(css.Length)
+            let mutable i = 0
+            while i < css.Length do
+                if css.[i] = '\\' && i + 1 < css.Length then
+                    let mutable j = i + 1
+                    while j < css.Length && j < i + 7 && isHex css.[j] do
+                        j <- j + 1
+                    if j > i + 1 then
+                        let hex = css.Substring(i + 1, j - i - 1)
+                        let codePoint = System.Convert.ToInt32(hex, 16)
+                        if codePoint > 0 && codePoint <= 0x10FFFF && not (codePoint >= 0xD800 && codePoint <= 0xDFFF) then
+                            sb.Append(System.Char.ConvertFromUtf32(codePoint)) |> ignore
+                        else
+                            sb.Append('\uFFFD') |> ignore
+                        // CSS allows one trailing whitespace character after a hex escape.
+                        if j < css.Length && System.Char.IsWhiteSpace css.[j] then
+                            if css.[j] = '\r' && j + 1 < css.Length && css.[j + 1] = '\n' then
+                                j <- j + 2
+                            else
+                                j <- j + 1
+                        i <- j
+                    elif css.[i + 1] = '\n' || css.[i + 1] = '\r' then
+                        i <- i + 2
+                    else
+                        sb.Append(css.[i + 1]) |> ignore
+                        i <- i + 2
+                else
+                    sb.Append(css.[i]) |> ignore
+                    i <- i + 1
+            sb.ToString()
+
+    // True if the string contains any CSS url(...) function whose target is not a
+    // same-document fragment (#id). Blocks external resource loading, SSRF, data: URIs,
+    // and script URLs inside CSS and presentation attributes.
+    let private hasUnsafeUrlFunction (text: string) : bool =
+        let lower = text.ToLowerInvariant()
+        let mutable i = 0
+        let mutable isUnsafe = false
+        while not isUnsafe && i < lower.Length do
+            let idx = lower.IndexOf("url(", i, StringComparison.Ordinal)
+            if idx < 0 then
+                i <- lower.Length
+            else
+                let isIdentChar c = System.Char.IsLetterOrDigit c || c = '_' || c = '-'
+                if idx > 0 && isIdentChar lower.[idx - 1] then
+                    i <- idx + 4
+                else
+                    let mutable p = idx + 4
+                    while p < lower.Length && (System.Char.IsWhiteSpace lower.[p] || System.Char.IsControl lower.[p]) do
+                        p <- p + 1
+                    let quote =
+                        if p < lower.Length && (lower.[p] = '"' || lower.[p] = '\'') then
+                            let q = lower.[p]
+                            p <- p + 1
+                            Some q
+                        else
+                            None
+                    while p < lower.Length && (System.Char.IsWhiteSpace lower.[p] || System.Char.IsControl lower.[p]) do
+                        p <- p + 1
+                    let closeIdx = lower.IndexOf(')', p)
+                    if closeIdx < 0 || p >= closeIdx || lower.[p] <> '#' then
+                        isUnsafe <- true
+                    else
+                        let inner = lower.Substring(p, closeIdx - p).Trim()
+                        let target =
+                            match quote with
+                            | Some q when inner.EndsWith(string q) -> inner.Substring(0, inner.Length - 1).Trim()
+                            | Some _ -> ""
+                            | None -> inner
+                        if not (target.StartsWith("#")) || target.Contains(":") then
+                            isUnsafe <- true
+                        i <- closeIdx + 1
+        isUnsafe
+
     let private rasterDataPrefixes =
         [ "data:image/png"; "data:image/jpeg"; "data:image/jpg"; "data:image/gif"; "data:image/webp"; "data:image/bmp" ]
+
+    let private isSafeRasterDataUrl (url: string) =
+        rasterDataPrefixes |> List.exists (fun prefix -> url.StartsWith(prefix + ";") || url.StartsWith(prefix + ","))
 
     let private isSafeHref (elementName: string) (value: string) =
         let url = normalizeUrl value
         if url.StartsWith("#") then true
         else
             match elementName with
-            | "use" | "textPath" | "mpath" | "linearGradient" | "radialGradient" | "pattern" | "filter" ->
+            | "use" | "textPath" | "mpath" | "linearGradient" | "radialGradient" | "pattern" | "filter"
+            | "animate" | "animateTransform" | "animateMotion" | "set" ->
                 false  // only same-document references
             | "image" | "feImage" ->
-                (rasterDataPrefixes |> List.exists url.StartsWith)
+                isSafeRasterDataUrl url
                 || url.StartsWith("https:") || url.StartsWith("http:")
                 || not (url.Contains(":"))
             | _ ->
@@ -1359,9 +1508,11 @@ module private SvgSanitizer =
                 || not (url.Contains(":"))
 
     let private hasUnsafeCss (css: string) =
-        let normalized = normalizeUrl css
-        [ "javascript:"; "vbscript:"; "expression("; "@import"; "behavior:"; "-moz-binding"; "data:text" ]
+        let decoded = css |> SvgParserHelpers.stripCssComments |> decodeCssEscapes
+        let normalized = normalizeUrl decoded
+        [ "javascript:"; "vbscript:"; "expression("; "@import"; "behavior:"; "-moz-binding"; "data:"; "image-set(" ]
         |> List.exists normalized.Contains
+        || hasUnsafeUrlFunction decoded
 
     let private isUnsafeAnimation (xel: XElement) =
         match xel.Attribute(XName.Get "attributeName") with
@@ -1375,15 +1526,32 @@ module private SvgSanitizer =
     let private isUnsafeAttribute (elementName: string) (attr: XAttribute) =
         let localName = attr.Name.LocalName
         let lower = localName.ToLowerInvariant()
-        if attr.IsNamespaceDeclaration then false
+        if attr.IsNamespaceDeclaration then
+            let nsVal = attr.Value.Trim()
+            nsVal <> svgNs && nsVal <> xlinkNs && nsVal <> xmlNs
+        elif not (isAllowedAttrNamespace attr.Name.NamespaceName) then true
         elif lower.StartsWith("on") then true
-        elif attr.Name.NamespaceName = "http://www.w3.org/XML/1998/namespace" && lower = "base" then true
+        elif attr.Name.NamespaceName = xmlNs && lower = "base" then true
         elif lower = "href" then not (isSafeHref elementName attr.Value)
         elif lower = "style" then hasUnsafeCss attr.Value
         else
-            // Any other attribute carrying a script URL (e.g. animation values/to/from).
-            let value = normalizeUrl attr.Value
-            value.Contains("javascript:") || value.Contains("vbscript:")
+            // Any other attribute carrying a script URL, data: SVG, or external url(...).
+            let decoded = decodeCssEscapes attr.Value
+            let value = normalizeUrl decoded
+            value.Contains("javascript:") || value.Contains("vbscript:") || value.Contains("data:image/svg") || value.Contains("data:text")
+            || hasUnsafeUrlFunction decoded
+
+    let private flattenToPlainText (xel: XElement) =
+        let text =
+            xel.Nodes()
+            |> Seq.choose (function
+                | :? XCData as cdata -> Some cdata.Value
+                | :? XText as txt -> Some txt.Value
+                | _ -> None)
+            |> String.concat ""
+        xel.RemoveNodes()
+        if text <> "" then
+            xel.Add(XText(text))
 
     let rec private clean (xel: XElement) =
         let elementName = xel.Name.LocalName
@@ -1391,18 +1559,32 @@ module private SvgSanitizer =
         |> Seq.filter (isUnsafeAttribute elementName)
         |> Seq.toList
         |> List.iter (fun a -> a.Remove())
-        xel.Nodes()
-        |> Seq.toList
-        |> List.iter (fun node ->
-            match node with
-            | :? XElement as child ->
-                let name = child.Name.LocalName
-                if not (allowedElements.Contains name) then child.Remove()
-                elif animationElements.Contains name && isUnsafeAnimation child then child.Remove()
-                elif name = "style" && hasUnsafeCss child.Value then child.Remove()
-                else clean child
-            | :? XProcessingInstruction -> node.Remove()
-            | _ -> ())
+        if textOnlyElements.Contains elementName then
+            flattenToPlainText xel
+        elif elementName = "style" then
+            flattenToPlainText xel
+            let css = xel.Value
+            if hasUnsafeCss css || css.Contains("<") then
+                xel.Remove()
+        else
+            xel.Nodes()
+            |> Seq.toList
+            |> List.iter (fun node ->
+                match node with
+                | :? XElement as child ->
+                    let name = child.Name.LocalName
+                    if not (isAllowedSvgNamespace child.Name.NamespaceName) || not (allowedElements.Contains name) then
+                        child.Remove()
+                    elif animationElements.Contains name && isUnsafeAnimation child then
+                        child.Remove()
+                    else
+                        clean child
+                | :? XCData as cdata ->
+                    cdata.ReplaceWith(XText(cdata.Value))
+                | :? XProcessingInstruction
+                | :? XComment ->
+                    node.Remove()
+                | _ -> ())
 
     let sanitizeRoot (root: XElement) =
         clean root
@@ -1424,36 +1606,22 @@ module private SvgHtmlParser =
             |> Seq.map _.ToString()
             |> Seq.toList
         with _ ->
-            // HTML5 fallback: find <svg ...> ... </svg> blocks.
-            // Handles nesting by tracking depth; good enough for typical embedding.
-            let svgOpen = Regex(@"<svg[\s>]", RegexOptions.IgnoreCase)
-            let svgClose = Regex(@"</svg\s*>", RegexOptions.IgnoreCase)
+            // HTML5 fallback: single linear pass matching <svg ...> and </svg> tags.
+            let svgTag = Regex(@"<svg[\s>]|</svg\s*>", RegexOptions.IgnoreCase)
             let mutable result = []
-            let mutable searchFrom = 0
-            let mutable loop = true
-            while loop do
-                let openMatch = svgOpen.Match(html, searchFrom)
-                if not openMatch.Success then
-                    loop <- false
-                else
-                    let start = openMatch.Index
-                    let mutable depth = 1
-                    let mutable pos = start + openMatch.Length
-                    while depth > 0 && pos < html.Length do
-                        let nextOpen  = svgOpen.Match(html, pos)
-                        let nextClose = svgClose.Match(html, pos)
-                        match nextOpen.Success, nextClose.Success with
-                        | true, true when nextOpen.Index < nextClose.Index ->
-                            depth <- depth + 1
-                            pos <- nextOpen.Index + nextOpen.Length
-                        | _, true ->
-                            depth <- depth - 1
-                            pos <- nextClose.Index + nextClose.Length
-                        | _ ->
-                            depth <- 0   // malformed; stop
+            let mutable depth = 0
+            let mutable start = -1
+            for m in svgTag.Matches(html) do
+                let isClose = m.Value.StartsWith("</", StringComparison.Ordinal)
+                if not isClose then
                     if depth = 0 then
-                        result <- html.[start .. pos - 1] :: result
-                    searchFrom <- pos
+                        start <- m.Index
+                    depth <- depth + 1
+                elif depth > 0 then
+                    depth <- depth - 1
+                    if depth = 0 && start >= 0 then
+                        result <- html.[start .. m.Index + m.Length - 1] :: result
+                        start <- -1
             List.rev result
 
 
@@ -1465,8 +1633,12 @@ module SvgParser =
             match doc.Root with
             | null ->
                 Error { Message = "SVG document has no root element"; ElementName = None }
-            | root when root.Name.LocalName <> "svg" ->
-                Error { Message = sprintf "Root element is '%s', expected 'svg'" root.Name.LocalName; ElementName = Some root.Name.LocalName }
+            | root when root.Name.LocalName <> "svg" || not (SvgSanitizer.isAllowedSvgNamespace root.Name.NamespaceName) ->
+                Error
+                    {
+                        Message = sprintf "Root element is '%s', expected SVG 'svg'" (root.Name.ToString())
+                        ElementName = Some root.Name.LocalName
+                    }
             | root ->
                 SvgRootParser.parseSvgRoot mode root
         with ex ->
@@ -1571,8 +1743,12 @@ module SvgParser =
             match doc.Root with
             | null ->
                 Error { Message = "SVG document has no root element"; ElementName = None }
-            | root when root.Name.LocalName <> "svg" ->
-                Error { Message = sprintf "Root element is '%s', expected 'svg'" root.Name.LocalName; ElementName = Some root.Name.LocalName }
+            | root when root.Name.LocalName <> "svg" || not (SvgSanitizer.isAllowedSvgNamespace root.Name.NamespaceName) ->
+                Error
+                    {
+                        Message = sprintf "Root element is '%s', expected SVG 'svg'" (root.Name.ToString())
+                        ElementName = Some root.Name.LocalName
+                    }
             | root ->
                 let cleaned = SvgSanitizer.sanitizeRoot root
                 Ok (cleaned.ToString(SaveOptions.DisableFormatting))

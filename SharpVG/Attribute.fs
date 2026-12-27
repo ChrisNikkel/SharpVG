@@ -12,7 +12,8 @@ type Attribute =
     }
 with
     override this.ToString() =
-        let escaped = this.Value.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;")
+        let value = if isNull this.Value then "" else this.Value
+        let escaped = value.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;")
         this.Name + "=" + "\"" + escaped + "\""
 
 module Attribute =

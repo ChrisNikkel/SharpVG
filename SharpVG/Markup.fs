@@ -4,16 +4,32 @@ namespace SharpVG
 /// from injecting markup or style rules into SVG output.
 module Markup =
 
-    let private forbiddenNameChars = set [ '"'; '\''; '<'; '>'; '/'; '='; '&'; '`' ]
+    let private isNameStartChar (c: char) =
+        System.Char.IsLetter c || c = '_'
 
-    /// True when the string can be used as an XML element or attribute name without
-    /// breaking out of the tag (no whitespace, control characters or markup delimiters).
+    let private isNameChar (c: char) =
+        System.Char.IsLetterOrDigit c || c = '_' || c = '-' || c = '.' || c = ':'
+
+    /// True when the string is a valid XML element or attribute name (starts with a
+    /// letter or underscore, followed by letters, digits, '_', '-', '.' or a single
+    /// internal ':' for a namespace prefix).
     let isValidName (name: string) =
-        not (System.String.IsNullOrEmpty name)
-        && name |> Seq.forall (fun c ->
-            not (System.Char.IsWhiteSpace c)
-            && not (System.Char.IsControl c)
-            && not (forbiddenNameChars.Contains c))
+        if System.String.IsNullOrEmpty name then false
+        elif not (isNameStartChar name.[0]) then false
+        else
+            let mutable valid = true
+            let mutable colons = 0
+            let mutable i = 1
+            while valid && i < name.Length do
+                let c = name.[i]
+                if not (isNameChar c) then
+                    valid <- false
+                elif c = ':' then
+                    colons <- colons + 1
+                    if colons > 1 || i = name.Length - 1 || not (isNameStartChar name.[i + 1]) then
+                        valid <- false
+                i <- i + 1
+            valid
 
     /// Throw ArgumentException if the name is not a safe XML name.
     let validateName (kind: string) (name: string) =
