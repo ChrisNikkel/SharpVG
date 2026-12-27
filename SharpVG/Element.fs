@@ -1,5 +1,7 @@
 namespace SharpVG
 
+open System.Text
+
 type ElementContent =
     | TagContent of Tag
     | RawContent of RawElement
@@ -57,10 +59,125 @@ with
         |> Tag.insertAttributes attributes
         |> if element.Animations |> Seq.isEmpty then id else Tag.addBody (element.Animations |> Seq.map Animation.toString |> String.concat "")
 
+    static member internal AppendTo (sb: StringBuilder) (element: Element) =
+        match element.Content with
+        | RawContent r ->
+            RawElement.appendTo sb r
+        | TagContent baseTag ->
+            sb.Append('<').Append(baseTag.Name) |> ignore
+
+            let emittedId =
+                match element.Name with
+                | Some name ->
+                    sb.Append(' ') |> ignore
+                    Attribute.appendNameValue sb "id" name
+                    true
+                | None -> false
+
+            let styleClass =
+                match element.Style with
+                | Some s -> s.Name
+                | None -> None
+
+            let emittedClass =
+                let mutable hasClass = false
+                let mutable firstClass = true
+                let appendClass (c: string) =
+                    if not (System.String.IsNullOrEmpty c) then
+                        if not hasClass then
+                            sb.Append(" class=\"") |> ignore
+                            hasClass <- true
+                        if not firstClass then
+                            sb.Append(' ') |> ignore
+                        firstClass <- false
+                        Attribute.AppendEscapedValue sb c
+                match styleClass with
+                | Some n ->
+                    sb.Append(" class=\"") |> ignore
+                    hasClass <- true
+                    firstClass <- false
+                    Attribute.AppendEscapedValue sb n
+                | None -> ()
+                for c in element.Classes do
+                    if hasClass then
+                        sb.Append(' ') |> ignore
+                        Attribute.AppendEscapedValue sb c
+                    else
+                        appendClass c
+                if hasClass then
+                    sb.Append('"') |> ignore
+                hasClass
+
+            let inlineStyle =
+                match element.Style with
+                | Some s when not (Style.isNamed s) ->
+                    Style.AppendAttributesTo sb s
+                    Some s
+                | _ -> None
+
+            let emittedHref =
+                match element.Href with
+                | Some href ->
+                    sb.Append(' ') |> ignore
+                    Attribute.appendNameValue sb "href" (HRef.toString href)
+                    true
+                | None -> false
+
+            let emittedTransform = Transforms.appendAttributeTo sb element.Transforms
+
+            // Emit baseTag attributes, skipping any name already emitted by element-level fields
+            // or duplicated earlier in baseTag.Attributes (matching Tag.insertAttributes distinctBy semantics).
+            let isOverridden (name: string) =
+                (emittedId && name = "id")
+                || (emittedClass && name = "class")
+                || (emittedHref && name = "href")
+                || (emittedTransform && name = "transform")
+                || (match inlineStyle with | Some s -> Style.HasAttribute name s | None -> false)
+
+            match baseTag.Attributes with
+            | [] -> ()
+            | [ single ] ->
+                if not (isOverridden single.Name) then
+                    sb.Append(' ') |> ignore
+                    Attribute.appendTo sb single
+            | attrs ->
+                let rec emitAttrs (emittedNames: string list) (remaining: Attribute list) =
+                    match remaining with
+                    | [] -> ()
+                    | attr :: rest ->
+                        if isOverridden attr.Name || List.contains attr.Name emittedNames then
+                            emitAttrs emittedNames rest
+                        else
+                            sb.Append(' ') |> ignore
+                            Attribute.appendTo sb attr
+                            emitAttrs (attr.Name :: emittedNames) rest
+                emitAttrs [] attrs
+
+            let mutable hasBody = false
+            match baseTag.Body with
+            | Some body ->
+                sb.Append('>').Append(body) |> ignore
+                hasBody <- true
+            | None -> ()
+
+            for anim in element.Animations do
+                if not hasBody then
+                    sb.Append('>') |> ignore
+                    hasBody <- true
+                Tag.appendTo sb (Animation.ToTag anim)
+
+            if hasBody then
+                sb.Append("</").Append(baseTag.Name).Append('>') |> ignore
+            else
+                sb.Append("/>") |> ignore
+
     override this.ToString() =
         match this.Content with
         | RawContent r -> RawElement.toString r
-        | TagContent _ -> this |> Element.ToFullTag |> Tag.toString
+        | TagContent _ ->
+            let sb = StringBuilder(128)
+            Element.AppendTo sb this
+            sb.ToString()
 
 module Element =
 
@@ -147,7 +264,7 @@ module Element =
         { element with Animations = animations }
 
     let addAnimation animation element =
-        { element with Animations = element.Animations |> Seq.append (Seq.singleton animation) }
+        { element with Animations = AppendSeq.prependOne animation element.Animations }
 
     let withName name (element : Element) =
         { element with Name = Some name }
@@ -162,7 +279,10 @@ module Element =
         { element with Classes = classes }
 
     let addClass className element =
-        { element with Classes = (element.Classes |> Seq.append (Seq.singleton className)) }
+        { element with Classes = AppendSeq.prependOne className element.Classes }
+
+    let internal appendTo (sb: StringBuilder) (element: Element) =
+        Element.AppendTo sb element
 
     let tryGetName element =
         element.Name

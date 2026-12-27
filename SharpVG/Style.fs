@@ -1,5 +1,7 @@
 namespace SharpVG
 
+open System.Text
+
 type Visibility =
     | Visible
     | Hidden
@@ -145,6 +147,80 @@ with
 
     static member ToAttributes style =
         Style.MapToString Attribute.createCSS style
+
+    static member internal AppendAttributesTo (sb: StringBuilder) (style: Style) =
+        let inline appendAttr name value =
+            sb.Append(' ') |> ignore
+            Attribute.appendNameValue sb name value
+        match style.Stroke with | Some v -> appendAttr "stroke" (Color.toString v) | None -> ()
+        match style.StrokeWidth with | Some v -> appendAttr "stroke-width" (Length.toString v) | None -> ()
+        match style.Fill with | Some v -> appendAttr "fill" (Color.toString v) | None -> ()
+        match style.Opacity with | Some v -> appendAttr "opacity" (string v) | None -> ()
+        match style.FillOpacity with | Some v -> appendAttr "fill-opacity" (string v) | None -> ()
+        match style.StrokeLinecap with | Some v -> appendAttr "stroke-linecap" (v.ToString()) | None -> ()
+        match style.StrokeLinejoin with | Some v -> appendAttr "stroke-linejoin" (v.ToString()) | None -> ()
+        match style.StrokeDashArray with
+        | Some da ->
+            sb.Append(" stroke-dasharray=\"") |> ignore
+            let mutable first = true
+            for d in da do
+                if not first then sb.Append(',') |> ignore
+                first <- false
+                sb.Append(string d) |> ignore
+            sb.Append('"') |> ignore
+        | None -> ()
+        match style.StrokeDashOffset with | Some v -> appendAttr "stroke-dashoffset" (string v) | None -> ()
+        match style.FillRule with | Some v -> appendAttr "fill-rule" (v.ToString()) | None -> ()
+        match style.ClipPath with | Some id -> appendAttr "clip-path" ("url(#" + Markup.escapeCssIdentifier id + ")") | None -> ()
+        match style.Filter with | Some id -> appendAttr "filter" ("url(#" + Markup.escapeCssIdentifier id + ")") | None -> ()
+        match style.MarkerStart with | Some id -> appendAttr "marker-start" ("url(#" + Markup.escapeCssIdentifier id + ")") | None -> ()
+        match style.MarkerMid with | Some id -> appendAttr "marker-mid" ("url(#" + Markup.escapeCssIdentifier id + ")") | None -> ()
+        match style.MarkerEnd with | Some id -> appendAttr "marker-end" ("url(#" + Markup.escapeCssIdentifier id + ")") | None -> ()
+        match style.StrokeMiterLimit with | Some v -> appendAttr "stroke-miterlimit" (string v) | None -> ()
+        match style.Mask with | Some id -> appendAttr "mask" ("url(#" + Markup.escapeCssIdentifier id + ")") | None -> ()
+        match style.Visibility with | Some v -> appendAttr "visibility" (v.ToString()) | None -> ()
+        match style.Display with | Some v -> appendAttr "display" (v.ToString()) | None -> ()
+        match style.PaintOrder with
+        | Some layers ->
+            if List.isEmpty layers then
+                appendAttr "paint-order" "normal"
+            else
+                sb.Append(" paint-order=\"") |> ignore
+                let mutable first = true
+                for l in layers do
+                    if not first then sb.Append(' ') |> ignore
+                    first <- false
+                    sb.Append(l.ToString()) |> ignore
+                sb.Append('"') |> ignore
+        | None -> ()
+        match style.VectorEffect with | Some v -> appendAttr "vector-effect" (v.ToString()) | None -> ()
+        match style.ShapeRendering with | Some v -> appendAttr "shape-rendering" (v.ToString()) | None -> ()
+
+    static member internal HasAttribute (name: string) (style: Style) =
+        match name with
+        | "stroke" -> style.Stroke.IsSome
+        | "stroke-width" -> style.StrokeWidth.IsSome
+        | "fill" -> style.Fill.IsSome
+        | "opacity" -> style.Opacity.IsSome
+        | "fill-opacity" -> style.FillOpacity.IsSome
+        | "stroke-linecap" -> style.StrokeLinecap.IsSome
+        | "stroke-linejoin" -> style.StrokeLinejoin.IsSome
+        | "stroke-dasharray" -> style.StrokeDashArray.IsSome
+        | "stroke-dashoffset" -> style.StrokeDashOffset.IsSome
+        | "fill-rule" -> style.FillRule.IsSome
+        | "clip-path" -> style.ClipPath.IsSome
+        | "filter" -> style.Filter.IsSome
+        | "marker-start" -> style.MarkerStart.IsSome
+        | "marker-mid" -> style.MarkerMid.IsSome
+        | "marker-end" -> style.MarkerEnd.IsSome
+        | "stroke-miterlimit" -> style.StrokeMiterLimit.IsSome
+        | "mask" -> style.Mask.IsSome
+        | "visibility" -> style.Visibility.IsSome
+        | "display" -> style.Display.IsSome
+        | "paint-order" -> style.PaintOrder.IsSome
+        | "vector-effect" -> style.VectorEffect.IsSome
+        | "shape-rendering" -> style.ShapeRendering.IsSome
+        | _ -> false
 
     static member ToString style =
         let stylePartToString name value = name + ":" + value

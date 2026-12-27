@@ -1,5 +1,7 @@
 namespace SharpVG
 
+open System.Text
+
 type Transform =
     | Matrix of A: Length * B: Length * C: Length * D: Length * E: Length * F: Length
     | Translate of X: Length * Y: Length option
@@ -74,3 +76,16 @@ module Transform =
 module Transforms =
     let toAttribute transforms =
         Attribute.createXML "transform" (transforms |> Seq.map Transform.toString |> String.concat " ")
+
+    let internal appendAttributeTo (sb: StringBuilder) (transforms: seq<Transform>) =
+        let mutable started = false
+        for t in transforms do
+            if not started then
+                sb.Append(" transform=\"") |> ignore
+                started <- true
+            else
+                sb.Append(' ') |> ignore
+            sb.Append(Transform.toString t) |> ignore
+        if started then
+            sb.Append('"') |> ignore
+        started

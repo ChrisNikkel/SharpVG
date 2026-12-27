@@ -1,5 +1,8 @@
 namespace SharpVG
+
 open System
+open System.Globalization
+open System.Text
 
 type Length =
     | UserSpace of float
@@ -10,19 +13,42 @@ type Length =
     | Mm of float
     | In of float
     | Pt of float
+    static member private FormatFloat (n: float) =
+#if FABLE_COMPILER
+        sprintf "%g" (Math.Round(n, 4))
+#else
+        Math.Round(n, 4).ToString("g", CultureInfo.InvariantCulture)
+#endif
+    static member internal AppendTo (sb: StringBuilder) (length: Length) =
+        match length with
+        | UserSpace u -> sb.Append(Length.FormatFloat u) |> ignore
+        | Pixels p -> sb.Append(p).Append("px") |> ignore
+        | Em e -> sb.Append(Length.FormatFloat e).Append("em") |> ignore
+        | Percent p -> sb.Append(Length.FormatFloat p).Append('%') |> ignore
+        | Cm p -> sb.Append(Length.FormatFloat p).Append("cm") |> ignore
+        | Mm p -> sb.Append(Length.FormatFloat p).Append("mm") |> ignore
+        | In p -> sb.Append(Length.FormatFloat p).Append("in") |> ignore
+        | Pt p -> sb.Append(Length.FormatFloat p).Append("pt") |> ignore
     override this.ToString() =
-        let round (n:float) = Math.Round(n, 4)
         match this with
-            | UserSpace u -> sprintf "%g" (round u)
-            | Pixels p -> sprintf "%d" p + "px"
-            | Em e -> sprintf "%g" (round e) + "em"
-            | Percent p -> sprintf "%g" (round p) + "%"
-            | Cm p -> sprintf "%g" (round p) + "cm"
-            | Mm p -> sprintf "%g" (round p) + "mm"
-            | In p -> sprintf "%g" (round p) + "in"
-            | Pt p -> sprintf "%g" (round p) + "pt"
+        | UserSpace u -> Length.FormatFloat u
+        | Pixels p ->
+#if FABLE_COMPILER
+            sprintf "%dpx" p
+#else
+            p.ToString(CultureInfo.InvariantCulture) + "px"
+#endif
+        | Em e -> Length.FormatFloat e + "em"
+        | Percent p -> Length.FormatFloat p + "%"
+        | Cm p -> Length.FormatFloat p + "cm"
+        | Mm p -> Length.FormatFloat p + "mm"
+        | In p -> Length.FormatFloat p + "in"
+        | Pt p -> Length.FormatFloat p + "pt"
 
 module Length =
+
+    let internal appendTo (sb: StringBuilder) (length: Length) =
+        Length.AppendTo sb length
 
     let empty =
         UserSpace 0.0

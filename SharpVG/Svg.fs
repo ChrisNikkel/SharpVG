@@ -1,5 +1,8 @@
 namespace SharpVG
 
+open System.Collections.Generic
+open System.Text
+
 type Svg = {
     Body: Body
     Definitions: SvgDefinitions option
@@ -11,36 +14,54 @@ type Svg = {
 }
 with
     override this.ToString() =
-        let attributes =
-            Attribute.create AttributeType.XML "xmlns" "http://www.w3.org/2000/svg"
-            :: match this.Size with | Some size -> Area.toAttributes size | None -> []
-            @ match this.ViewBox with | Some viewBox -> ViewBox.toAttributes viewBox | None -> []
-            @ match this.PreserveAspectRatio with | Some par -> [PreserveAspectRatio.toAttribute par] | None -> []
+        let sb = StringBuilder(256)
+        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\"") |> ignore
+        match this.Size with
+        | Some size ->
+            for attr in Area.toAttributes size do
+                sb.Append(' ') |> ignore
+                Attribute.appendTo sb attr
+        | None -> ()
+        match this.ViewBox with
+        | Some viewBox ->
+            for attr in ViewBox.toAttributes viewBox do
+                sb.Append(' ') |> ignore
+                Attribute.appendTo sb attr
+        | None -> ()
+        match this.PreserveAspectRatio with
+        | Some par ->
+            sb.Append(' ') |> ignore
+            Attribute.appendTo sb (PreserveAspectRatio.toAttribute par)
+        | None -> ()
+        sb.Append('>') |> ignore
 
-        let styles =
-            let bodyStyles = this.Body |> Body.toStyles
-            let definitionsStyles = this.Definitions |> Option.map SvgDefinitions.toStyles |> Option.defaultValue Seq.empty
-            let namedStyles = Seq.append bodyStyles definitionsStyles |> Styles.named
-            if Seq.isEmpty namedStyles then
-                ""
-            else
-                Styles.toString namedStyles
+        match this.Title with
+        | Some t ->
+            sb.Append("<title>").Append(Tag.escapeText t).Append("</title>") |> ignore
+        | None -> ()
 
-        let titleBlock =
-            this.Title |> Option.map (fun t -> "<title>" + Tag.escapeText t + "</title>") |> Option.defaultValue ""
+        match this.Description with
+        | Some d ->
+            sb.Append("<desc>").Append(Tag.escapeText d).Append("</desc>") |> ignore
+        | None -> ()
 
-        let descBlock =
-            this.Description |> Option.map (fun d -> "<desc>" + Tag.escapeText d + "</desc>") |> Option.defaultValue ""
+        let namedStyles = HashSet<Style>()
+        Body.collectNamedStyles namedStyles this.Body
+        match this.Definitions with
+        | Some defs -> SvgDefinitions.collectNamedStyles namedStyles defs
+        | None -> ()
 
-        let definitionsBlock =
-            this.Definitions |> Option.map SvgDefinitions.toString |> Option.defaultValue ""
+        if namedStyles.Count > 0 then
+            let orderedStyles = Set.ofSeq namedStyles
+            sb.Append(Styles.toString orderedStyles) |> ignore
 
-        let body = Body.toString this.Body
+        match this.Definitions with
+        | Some defs -> SvgDefinitions.appendTo sb defs
+        | None -> ()
 
-        Tag.create "svg"
-        |> Tag.withAttributes attributes
-        |> Tag.withBody (titleBlock + descBlock + styles + definitionsBlock + body)
-        |> Tag.toString
+        Body.appendTo sb this.Body
+        sb.Append("</svg>") |> ignore
+        sb.ToString()
 
 module Svg =
     let withSize size (svg:Svg) =
@@ -65,7 +86,7 @@ module Svg =
     /// <returns>The svg object containing the elements.</returns>
     let ofSeq seq =
         {
-            Body = seq |> Seq.map (fun e -> GroupElement.Element(e))
+            Body = seq |> Seq.map GroupElement.Element |> Seq.toArray :> seq<GroupElement>
             Definitions = None
             Size = None
             ViewBox = None
@@ -75,17 +96,41 @@ module Svg =
         }
 
     let ofList list =
-        list |> Seq.ofList |> ofSeq
+        {
+            Body = list |> List.map GroupElement.Element |> Array.ofList :> seq<GroupElement>
+            Definitions = None
+            Size = None
+            ViewBox = None
+            PreserveAspectRatio = None
+            Title = None
+            Description = None
+        }
 
     let ofElement element =
-        element |> Seq.singleton |> ofSeq
+        {
+            Body = [| GroupElement.Element element |] :> seq<GroupElement>
+            Definitions = None
+            Size = None
+            ViewBox = None
+            PreserveAspectRatio = None
+            Title = None
+            Description = None
+        }
 
     let ofArray array =
-        array |> Seq.ofArray |> ofSeq
+        {
+            Body = array |> Array.map GroupElement.Element :> seq<GroupElement>
+            Definitions = None
+            Size = None
+            ViewBox = None
+            PreserveAspectRatio = None
+            Title = None
+            Description = None
+        }
 
     let ofGroup group =
         {
-            Body = seq { yield GroupElement.Group(group) }
+            Body = [| GroupElement.Group group |] :> seq<GroupElement>
             Definitions = None
             Size = Some(Area.full)
             ViewBox = None
@@ -118,10 +163,12 @@ module Svg =
 
     let mapElements (f: Element -> Element) (svg: Svg) : Svg =
         let rec mapBody (body: Body) : Body =
-            body |> Seq.map (function
+            body
+            |> Seq.map (function
                 | GroupElement.Element e when not (Element.isRaw e) -> GroupElement.Element (f e)
                 | GroupElement.Group g   -> GroupElement.Group { g with Body = mapBody g.Body }
                 | other -> other)
+            |> Seq.toArray :> seq<GroupElement>
         { svg with Body = mapBody svg.Body }
 
     let mapElementsWhere (predicate: Element -> bool) (f: Element -> Element) (svg: Svg) : Svg =
@@ -145,35 +192,41 @@ module Svg =
 
     let replaceById (id: ElementId) (replacement: Element) (svg: Svg) : Svg =
         let rec replaceBody (body: Body) : Body =
-            body |> Seq.map (function
+            body
+            |> Seq.map (function
                 | GroupElement.Element e when e.Name = Some id -> GroupElement.Element replacement
                 | GroupElement.Group g -> GroupElement.Group { g with Body = replaceBody g.Body }
                 | other -> other)
+            |> Seq.toArray :> seq<GroupElement>
         { svg with Body = replaceBody svg.Body }
 
     let addElement (element: Element) (svg: Svg) : Svg =
-        { svg with Body = Seq.append svg.Body (Seq.singleton (GroupElement.Element element)) }
+        { svg with Body = AppendSeq.appendOne (GroupElement.Element element) svg.Body }
 
     let addElements (elements: seq<Element>) (svg: Svg) : Svg =
-        { svg with Body = Seq.append svg.Body (elements |> Seq.map GroupElement.Element) }
+        { svg with Body = AppendSeq.appendMany (elements |> Seq.map GroupElement.Element) svg.Body }
 
     let addGroup (group: Group) (svg: Svg) : Svg =
-        { svg with Body = Seq.append svg.Body (Seq.singleton (GroupElement.Group group)) }
+        { svg with Body = AppendSeq.appendOne (GroupElement.Group group) svg.Body }
 
     let removeById (id: ElementId) (svg: Svg) : Svg =
         let rec filterBody (body: Body) : Body =
-            body |> Seq.choose (function
+            body
+            |> Seq.choose (function
                 | GroupElement.Element e when e.Name = Some id -> None
                 | GroupElement.Group g -> Some (GroupElement.Group { g with Body = filterBody g.Body })
                 | other -> Some other)
+            |> Seq.toArray :> seq<GroupElement>
         { svg with Body = filterBody svg.Body }
 
     let removeWhere (predicate: Element -> bool) (svg: Svg) : Svg =
         let rec filterBody (body: Body) : Body =
-            body |> Seq.choose (function
+            body
+            |> Seq.choose (function
                 | GroupElement.Element e when not (Element.isRaw e) && predicate e -> None
                 | GroupElement.Group g -> Some (GroupElement.Group { g with Body = filterBody g.Body })
                 | other -> Some other)
+            |> Seq.toArray :> seq<GroupElement>
         { svg with Body = filterBody svg.Body }
 
     // --- Editor rendering support ---

@@ -25,7 +25,7 @@ with
 
 module Mask =
     let create id =
-        { Id = id; MaskUnits = None; MaskContentUnits = None; Location = None; Size = None; Body = Seq.empty }
+        { Id = id; MaskUnits = None; MaskContentUnits = None; Location = None; Size = None; Body = AppendSeq.empty }
 
     let withMaskUnits units (mask: Mask) =
         { mask with MaskUnits = Some units }
@@ -40,10 +40,10 @@ module Mask =
         { mask with Size = Some size }
 
     let addElement element (mask: Mask) =
-        { mask with Body = Seq.append mask.Body (Seq.singleton (Element element)) }
+        { mask with Body = AppendSeq.appendOne (Element element) mask.Body }
 
     let addElements elements (mask: Mask) =
-        { mask with Body = Seq.append mask.Body (elements |> Seq.map Element) }
+        { mask with Body = AppendSeq.appendMany (elements |> Seq.map Element) mask.Body }
 
     let ofElement id element =
         create id |> addElement element

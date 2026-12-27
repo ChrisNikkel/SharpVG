@@ -1,5 +1,7 @@
 namespace SharpVG
 
+open System.Text
+
 type RawElement =
     {
         TagName: string
@@ -19,20 +21,30 @@ module RawElement =
             Children = children
         }
 
-    let rec toString rawElement =
-        let attrString =
-            rawElement.Attributes
-            |> List.map Attribute.toString
-            |> function
-               | [] -> ""
-               | parts -> " " + (parts |> String.concat " ")
-        let body =
-            rawElement.Children
-            |> List.map (function
-                | RawChild child -> toString child
-                | RawText text -> Tag.escapeText text)
-            |> String.concat ""
-        if body = "" then
-            "<" + rawElement.TagName + attrString + "/>"
-        else
-            "<" + rawElement.TagName + attrString + ">" + body + "</" + rawElement.TagName + ">"
+    let rec internal appendTo (sb: StringBuilder) (rawElement: RawElement) =
+        sb.Append('<').Append(rawElement.TagName) |> ignore
+        for attr in rawElement.Attributes do
+            sb.Append(' ') |> ignore
+            Attribute.appendTo sb attr
+        match rawElement.Children with
+        | [] ->
+            sb.Append("/>") |> ignore
+        | children ->
+            let bodyStart = sb.Length
+            sb.Append('>') |> ignore
+            let contentStart = sb.Length
+            for child in children do
+                match child with
+                | RawChild el -> appendTo sb el
+                | RawText text -> sb.Append(Tag.escapeText text) |> ignore
+            if sb.Length = contentStart then
+                // All children rendered empty (e.g. empty RawText), emit self-closing tag to match prior behavior
+                sb.Length <- bodyStart
+                sb.Append("/>") |> ignore
+            else
+                sb.Append("</").Append(rawElement.TagName).Append('>') |> ignore
+
+    let toString rawElement =
+        let sb = StringBuilder(64)
+        appendTo sb rawElement
+        sb.ToString()

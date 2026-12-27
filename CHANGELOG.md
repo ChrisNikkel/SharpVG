@@ -9,6 +9,9 @@ All notable changes to SharpVG will be documented in this file.
 - `Examples/Animate` — animation showcase example demonstrating keyframe attribute animation (`values` + `keySplines`), additive `animateTransform`, `animateMotion`, and `set`.
 - `Benchmarks/` — performance benchmark suite with deterministic managed allocation tracking, timing percentiles, baseline comparison (`Benchmarks/baseline.json`), and a CI regression gate in `.github/workflows/dotnetcore.yml`.
 
+### Changed
+- Optimized SVG rendering and collection building with zero breaking API changes: single-pass `StringBuilder` serialization across `Svg`, `Group`, `Element`, `Tag`, `Attribute`, `Style`, `Path`, `Points`, and `RawElement`; fast-path XML/CSS escaping; `HashSet`-backed named-style collection instead of per-element `Set` trees; and an internal `AppendSeq` replacing `Seq.append` chains in `Path`, `Svg`, `Group`, `Element`, `SvgDefinitions`, `Anchor`, `Symbol`, `ClipPath`, `Mask`, `Marker`, and `Pattern` (cutting rendering allocations by 57–97% and speeding up large renders 2–18×).
+
 ### Security
 - `SvgParser.sanitizeString` and `SvgParser.sanitize` now enforce the SVG namespace on root and child elements, strip non-SVG/non-xlink namespace declarations, flatten `<title>` and `<desc>` to plain text (blocking HTML5 integration-point mXSS), strip XML comments, unwrap CDATA to text, and reject `<style>` blocks containing `<`.
 - `SvgParser.sanitizeString` now strips CSS comments and decodes CSS backslash escapes before inspecting styles, rejects `image-set(` and non-fragment `url(...)` targets in CSS and presentation attributes, restricts animation `href` to same-document `#` references, and requires a `;` or `,` delimiter after raster `data:image/*` MIME types.

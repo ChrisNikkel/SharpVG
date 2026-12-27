@@ -31,7 +31,7 @@ with
 
 module Pattern =
     let create id =
-        { Id = id; Position = None; Size = None; PatternUnits = None; PatternContentUnits = None; PatternTransform = None; ViewBox = None; PreserveAspectRatio = None; Body = Seq.empty }
+        { Id = id; Position = None; Size = None; PatternUnits = None; PatternContentUnits = None; PatternTransform = None; ViewBox = None; PreserveAspectRatio = None; Body = AppendSeq.empty }
 
     let withPosition position (pattern: Pattern) =
         { pattern with Position = Some position }
@@ -55,10 +55,10 @@ module Pattern =
         { pattern with PreserveAspectRatio = Some par }
 
     let addElement element (pattern: Pattern) =
-        { pattern with Body = Seq.append pattern.Body (Seq.singleton (Element element)) }
+        { pattern with Body = AppendSeq.appendOne (Element element) pattern.Body }
 
     let addElements elements (pattern: Pattern) =
-        { pattern with Body = Seq.append pattern.Body (elements |> Seq.map Element) }
+        { pattern with Body = AppendSeq.appendMany (elements |> Seq.map Element) pattern.Body }
 
     let ofElement id size element =
         create id |> withSize size |> addElement element

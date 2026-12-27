@@ -1,5 +1,7 @@
 namespace SharpVG
 
+open System.Text
+
 type Point =
     {
         X : Length;
@@ -28,6 +30,11 @@ module Point =
     let toAttributes point =
         toAttributesWithModifier "" "" point
 
+    let internal appendTo (sb: StringBuilder) (point: Point) =
+        Length.appendTo sb point.X
+        sb.Append(',') |> ignore
+        Length.appendTo sb point.Y
+
     let toStringWithSeparator separator point =
         Length.toString point.X + separator + Length.toString point.Y
 
@@ -36,6 +43,11 @@ module Point =
 
 module Points =
     let toString (points:seq<Point>) =
-        points
-        |> Seq.map Point.toString
-        |> String.concat " "
+        let sb = StringBuilder()
+        let mutable first = true
+        for point in points do
+            if not first then
+                sb.Append(' ') |> ignore
+            first <- false
+            Point.appendTo sb point
+        sb.ToString()

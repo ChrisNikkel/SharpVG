@@ -19,16 +19,16 @@ with
 
 module ClipPath =
     let create id =
-        { Id = id; ClipPathUnits = None; Body = Seq.empty }
+        { Id = id; ClipPathUnits = None; Body = AppendSeq.empty }
 
     let withClipPathUnits units (clipPath: ClipPath) =
         { clipPath with ClipPathUnits = Some units }
 
     let addElement element (clipPath: ClipPath) =
-        { clipPath with Body = Seq.append clipPath.Body (Seq.singleton (Element element)) }
+        { clipPath with Body = AppendSeq.appendOne (Element element) clipPath.Body }
 
     let addElements elements (clipPath: ClipPath) =
-        { clipPath with Body = Seq.append clipPath.Body (elements |> Seq.map Element) }
+        { clipPath with Body = AppendSeq.appendMany (elements |> Seq.map Element) clipPath.Body }
 
     let ofElement id element =
         create id |> addElement element

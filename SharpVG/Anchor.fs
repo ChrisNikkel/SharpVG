@@ -16,16 +16,16 @@ with
 
 module Anchor =
     let create url =
-        { Url = url; Elements = Seq.empty }
+        { Url = url; Elements = AppendSeq.empty }
 
     let withBody elements (anchor : Anchor) =
         { anchor with Elements = elements }
 
     let addElements elements anchor =
-        anchor |> withBody (Seq.append anchor.Elements elements)
+        anchor |> withBody (AppendSeq.appendMany elements anchor.Elements)
 
     let addElement element anchor =
-        addElements (Seq.singleton element) anchor
+        anchor |> withBody (AppendSeq.appendOne element anchor.Elements)
     let toTag =
         Anchor.ToTag
 

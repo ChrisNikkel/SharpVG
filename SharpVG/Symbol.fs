@@ -25,7 +25,7 @@ with
 module Symbol =
 
     let create viewBox =
-        { ViewBox = viewBox; Size = None; Reference = None; Position = None; PreserveAspectRatio = None; Elements = Seq.empty }
+        { ViewBox = viewBox; Size = None; Reference = None; Position = None; PreserveAspectRatio = None; Elements = AppendSeq.empty }
 
     let withSize size (symbol : Symbol) =
         { symbol with Size = size }
@@ -43,10 +43,10 @@ module Symbol =
         { symbol with Elements = elements }
 
     let addElements elements symbol =
-        symbol |> withBody (Seq.append symbol.Elements elements)
+        symbol |> withBody (AppendSeq.appendMany elements symbol.Elements)
 
     let addElement element symbol =
-        addElements (Seq.singleton element) symbol
+        symbol |> withBody (AppendSeq.appendOne element symbol.Elements)
 
     let toTag =
         Symbol.ToTag

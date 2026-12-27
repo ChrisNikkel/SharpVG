@@ -47,7 +47,7 @@ with
 
 module Marker =
     let create id =
-        { Id = id; ViewBox = None; RefPoint = None; Size = None; Units = None; Orient = None; PreserveAspectRatio = None; Body = Seq.empty }
+        { Id = id; ViewBox = None; RefPoint = None; Size = None; Units = None; Orient = None; PreserveAspectRatio = None; Body = AppendSeq.empty }
 
     let withViewBox viewBox (marker: Marker) =
         { marker with ViewBox = Some viewBox }
@@ -68,10 +68,10 @@ module Marker =
         { marker with PreserveAspectRatio = Some par }
 
     let addElement element (marker: Marker) =
-        { marker with Body = Seq.append marker.Body (Seq.singleton (Element element)) }
+        { marker with Body = AppendSeq.appendOne (Element element) marker.Body }
 
     let addElements elements (marker: Marker) =
-        { marker with Body = Seq.append marker.Body (elements |> Seq.map Element) }
+        { marker with Body = AppendSeq.appendMany (elements |> Seq.map Element) marker.Body }
 
     let toTag = Marker.ToTag
 

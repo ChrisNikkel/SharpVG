@@ -311,9 +311,19 @@ type Color =
 with
     override this.ToString() =
         match this with
-            | Name n -> n.ToString().ToLower()
-            | SmallHex sh -> "#" + String.Format("{0:x}", sh).PadLeft(3, '0')
-            | Hex h -> "#" + String.Format("{0:x}", h).PadLeft(6, '0')
+            | Name n -> n.ToString().ToLowerInvariant()
+            | SmallHex sh ->
+#if FABLE_COMPILER
+                "#" + String.Format("{0:x}", sh).PadLeft(3, '0')
+#else
+                "#" + sh.ToString("x3")
+#endif
+            | Hex h ->
+#if FABLE_COMPILER
+                "#" + String.Format("{0:x}", h).PadLeft(6, '0')
+#else
+                "#" + h.ToString("x6")
+#endif
             | Values (r, g, b) -> "rgb(" + string r + "," + string g + "," + string b + ")"
             | Percents (r, g, b) -> "rgb(" + string r + "%," + string g + "%," + string b + "%)"
             | Url id -> "url(#" + Markup.escapeCssIdentifier id + ")"

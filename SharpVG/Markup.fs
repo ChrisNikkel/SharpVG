@@ -36,25 +36,52 @@ module Markup =
         if not (isValidName name) then
             invalidArg kind (sprintf "Invalid %s name: %A" kind name)
 
-    let private forbiddenSelectorChars = set [ '{'; '}'; ';'; '<'; '@'; '\\'; '/'; '"'; '\'' ]
+    let private isForbiddenSelectorChar (c: char) =
+        match c with
+        | '{' | '}' | ';' | '<' | '@' | '\\' | '/' | '"' | '\'' -> true
+        | _ -> System.Char.IsControl c
 
     /// True when the string can be used as a CSS selector without starting a new rule,
     /// at-rule, comment or string.
     let isSafeCssSelector (selector: string) =
-        not (System.String.IsNullOrEmpty selector)
-        && selector |> Seq.forall (fun c ->
-            not (System.Char.IsControl c) && not (forbiddenSelectorChars.Contains c))
+        if System.String.IsNullOrEmpty selector then
+            false
+        else
+            let mutable safe = true
+            let mutable i = 0
+            while safe && i < selector.Length do
+                if isForbiddenSelectorChar selector.[i] then
+                    safe <- false
+                i <- i + 1
+            safe
 
-    let private cssSpecialChars = set [ '{'; '}'; ';'; '('; ')'; '<'; '>'; '"'; '\''; '\\'; '/'; ':'; ','; '!'; '@' ]
+    let private isCssSpecialChar (c: char) =
+        match c with
+        | '{' | '}' | ';' | '(' | ')' | '<' | '>' | '"' | '\'' | '\\' | '/' | ':' | ',' | '!' | '@' -> true
+        | _ -> System.Char.IsWhiteSpace c || System.Char.IsControl c
 
     /// Escape characters in a CSS identifier (such as the id in url(#id)) that could end
     /// the value or rule. Ordinary ids are returned unchanged.
     let escapeCssIdentifier (identifier: string) =
-        if isNull identifier then "" else
-        identifier
-        |> Seq.map (fun c ->
-            if System.Char.IsWhiteSpace c || System.Char.IsControl c || cssSpecialChars.Contains c then
-                "\\" + (int c).ToString("x") + " "
+        if isNull identifier then
+            ""
+        else
+            let mutable firstSpecial = -1
+            let mutable i = 0
+            while firstSpecial = -1 && i < identifier.Length do
+                if isCssSpecialChar identifier.[i] then
+                    firstSpecial <- i
+                i <- i + 1
+            if firstSpecial = -1 then
+                identifier
             else
-                string c)
-        |> String.concat ""
+                let sb = System.Text.StringBuilder(identifier.Length + 8)
+                if firstSpecial > 0 then
+                    sb.Append(identifier, 0, firstSpecial) |> ignore
+                for j = firstSpecial to identifier.Length - 1 do
+                    let c = identifier.[j]
+                    if isCssSpecialChar c then
+                        sb.Append('\\').Append((int c).ToString("x")).Append(' ') |> ignore
+                    else
+                        sb.Append(c) |> ignore
+                sb.ToString()
