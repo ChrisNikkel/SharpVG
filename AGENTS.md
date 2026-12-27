@@ -19,6 +19,12 @@ dotnet test Tests --collect:"XPlat Code Coverage" --results-directory ./TestResu
 # Run examples
 dotnet run --project Examples/Triangle/Triangle.fsproj
 dotnet run --project Examples/Life/Life.fsproj
+dotnet run --project Examples/Animate/Animate.fsproj
+
+# Performance benchmarks (Release build; compare against Benchmarks/baseline.json)
+dotnet run --project Benchmarks/Benchmarks.fsproj --configuration Release -- --baseline Benchmarks/baseline.json --max-alloc-regression 0.15
+# Update baseline after intentional perf improvements
+dotnet run --project Benchmarks/Benchmarks.fsproj --configuration Release -- --update-baseline Benchmarks/baseline.json
 
 # Fable (browser) examples (Fable is a local dotnet tool in .config/dotnet-tools.json)
 dotnet tool restore

@@ -332,7 +332,7 @@ preserves the unknown elements in their original position in document order.
 
 ### Done
 - `RawElement` type + `GroupElement.Raw` case (`RawElement.fs`, `Group.fs`)
-- `SvgParser.ofString` / `ofFile` / `ofStream` / `ofHtmlString` / `ofHtmlFile`
+- `SvgParser.ofString` / `ofFile` / `ofStream` / `ofSeq` / `ofHtmlString` / `ofHtmlFile`
 - `SvgParser.ofGzipStream` / `ofGzipFile` — SVGZ (gzip-compressed SVG)
 - `…With` variants accepting `ParseMode` for all entry points
 - Recognized shapes: `circle`, `rect`, `line`, `ellipse`, `path`, `polygon`, `polyline`, `text`, `image`, `g`, `use`, `a`
@@ -344,9 +344,6 @@ preserves the unknown elements in their original position in document order.
 - Inline `<style>` block parsing — class, element-type, and id selectors; applied to matching elements
 - Strict parse mode (`ParseMode.Strict`) — unknown elements produce `ParseWarning`
 - Mutation helpers: `Svg.mapElements`, `Svg.mapElementsWhere`, `Svg.findById`, `Svg.findAll`, `Svg.replaceById`, `Group.mapElements`, `Group.findById`
-
-### Not yet implemented
-- `SvgParser.ofSeq` (parse multiple SVG documents from a stream)
 
 ---
 

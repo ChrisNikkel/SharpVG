@@ -1625,6 +1625,229 @@ module private SvgHtmlParser =
             List.rev result
 
 
+module private SvgStreamSplitter =
+
+    open System.Text
+
+    let private consumeUntil2 (c1: char) (c2: char) (capturing: bool) (sb: StringBuilder) (reader: System.IO.TextReader) : bool =
+        let mutable prev = '\000'
+        let mutable matched = false
+        let mutable ch = reader.Read()
+        while ch <> -1 && not matched do
+            let c = char ch
+            if capturing then sb.Append(c) |> ignore
+            if prev = c1 && c = c2 then
+                matched <- true
+            else
+                prev <- c
+                ch <- reader.Read()
+        matched
+
+    let private consumeUntil3 (c1: char) (c2: char) (c3: char) (capturing: bool) (sb: StringBuilder) (reader: System.IO.TextReader) : bool =
+        let mutable prev2 = '\000'
+        let mutable prev1 = '\000'
+        let mutable matched = false
+        let mutable ch = reader.Read()
+        while ch <> -1 && not matched do
+            let c = char ch
+            if capturing then sb.Append(c) |> ignore
+            if prev2 = c1 && prev1 = c2 && c = c3 then
+                matched <- true
+            else
+                prev2 <- prev1
+                prev1 <- c
+                ch <- reader.Read()
+        matched
+
+    let private consumeDoctype (capturing: bool) (sb: StringBuilder) (reader: System.IO.TextReader) : bool =
+        let mutable inQuote : char option = None
+        let mutable bracketDepth = 0
+        let mutable finished = false
+        let mutable ch = reader.Read()
+        while ch <> -1 && not finished do
+            let c = char ch
+            if capturing then sb.Append(c) |> ignore
+            match inQuote with
+            | Some q ->
+                if c = q then inQuote <- None
+            | None ->
+                if c = '"' || c = '\'' then
+                    inQuote <- Some c
+                elif c = '[' then
+                    bracketDepth <- bracketDepth + 1
+                elif c = ']' && bracketDepth > 0 then
+                    bracketDepth <- bracketDepth - 1
+                elif c = '<' && bracketDepth > 0 && reader.Peek() = int '!' then
+                    let bang = char (reader.Read())
+                    if capturing then sb.Append(bang) |> ignore
+                    if reader.Peek() = int '-' then
+                        let d1 = char (reader.Read())
+                        if capturing then sb.Append(d1) |> ignore
+                        if reader.Peek() = int '-' then
+                            let d2 = char (reader.Read())
+                            if capturing then sb.Append(d2) |> ignore
+                            consumeUntil3 '-' '-' '>' capturing sb reader |> ignore
+                elif c = '>' && bracketDepth = 0 then
+                    finished <- true
+            if not finished then
+                ch <- reader.Read()
+        finished
+
+    /// Consume everything inside a tag after '<' (or '</') up to and including the closing unquoted '>'.
+    /// Returns true if the tag was self-closing ('/>').
+    let private consumeTag (capturing: bool) (sb: StringBuilder) (reader: System.IO.TextReader) : bool =
+        let mutable inQuote : char option = None
+        let mutable prev = '\000'
+        let mutable isSelfClosing = false
+        let mutable finished = false
+        let mutable ch = reader.Read()
+        while ch <> -1 && not finished do
+            let c = char ch
+            if capturing then sb.Append(c) |> ignore
+            match inQuote with
+            | Some q ->
+                if c = q then
+                    inQuote <- None
+                    prev <- q
+            | None ->
+                if c = '"' || c = '\'' then
+                    inQuote <- Some c
+                    prev <- c
+                elif c = '>' then
+                    isSelfClosing <- (prev = '/')
+                    finished <- true
+                else
+                    prev <- c
+            if not finished then
+                ch <- reader.Read()
+        isSelfClosing
+
+    let private tryConsumeCDataStart (capturing: bool) (sb: StringBuilder) (reader: System.IO.TextReader) : bool =
+        let target = "CDATA["
+        let mutable i = 0
+        let mutable matches = true
+        while i < target.Length && matches do
+            if reader.Peek() = int target.[i] then
+                let c = char (reader.Read())
+                if capturing then sb.Append(c) |> ignore
+                i <- i + 1
+            else
+                matches <- false
+        matches
+
+    let readDocuments (reader: System.IO.TextReader) : seq<string> =
+        seq {
+            let sb = StringBuilder()
+            let mutable depth = 0
+            let mutable ch = reader.Read()
+
+            while ch <> -1 do
+                let c = char ch
+                if depth = 0 then
+                    if Char.IsWhiteSpace(c) || c = '\uFEFF' then
+                        ch <- reader.Read()
+                    elif c = '<' then
+                        let next = reader.Peek()
+                        if next = int '?' then
+                            reader.Read() |> ignore
+                            let closed = consumeUntil2 '?' '>' false sb reader
+                            if not closed then
+                                yield "<?"
+                            ch <- reader.Read()
+                        elif next = int '!' then
+                            reader.Read() |> ignore
+                            if reader.Peek() = int '-' then
+                                reader.Read() |> ignore
+                                if reader.Peek() = int '-' then
+                                    reader.Read() |> ignore
+                                    let closed = consumeUntil3 '-' '-' '>' false sb reader
+                                    if not closed then
+                                        yield "<!--"
+                                else
+                                    let closed = consumeDoctype false sb reader
+                                    if not closed then
+                                        yield "<!"
+                            else
+                                let closed = consumeDoctype false sb reader
+                                if not closed then
+                                    yield "<!"
+                            ch <- reader.Read()
+                        elif next = int '/' then
+                            sb.Clear() |> ignore
+                            sb.Append('<') |> ignore
+                            sb.Append(char (reader.Read())) |> ignore
+                            consumeTag true sb reader |> ignore
+                            yield sb.ToString()
+                            sb.Clear() |> ignore
+                            ch <- reader.Read()
+                        else
+                            sb.Clear() |> ignore
+                            sb.Append('<') |> ignore
+                            let isSelfClosing = consumeTag true sb reader
+                            if isSelfClosing then
+                                yield sb.ToString()
+                                sb.Clear() |> ignore
+                            else
+                                depth <- 1
+                            ch <- reader.Read()
+                    else
+                        sb.Clear() |> ignore
+                        sb.Append(c) |> ignore
+                        ch <- reader.Read()
+                        while ch <> -1 && char ch <> '<' do
+                            sb.Append(char ch) |> ignore
+                            ch <- reader.Read()
+                        yield sb.ToString()
+                        sb.Clear() |> ignore
+                else
+                    if c <> '<' then
+                        sb.Append(c) |> ignore
+                        ch <- reader.Read()
+                    else
+                        sb.Append('<') |> ignore
+                        let next = reader.Peek()
+                        if next = int '?' then
+                            sb.Append(char (reader.Read())) |> ignore
+                            consumeUntil2 '?' '>' true sb reader |> ignore
+                            ch <- reader.Read()
+                        elif next = int '!' then
+                            sb.Append(char (reader.Read())) |> ignore
+                            let n2 = reader.Peek()
+                            if n2 = int '-' then
+                                sb.Append(char (reader.Read())) |> ignore
+                                if reader.Peek() = int '-' then
+                                    sb.Append(char (reader.Read())) |> ignore
+                                    consumeUntil3 '-' '-' '>' true sb reader |> ignore
+                                else
+                                    consumeDoctype true sb reader |> ignore
+                            elif n2 = int '[' then
+                                sb.Append(char (reader.Read())) |> ignore
+                                if tryConsumeCDataStart true sb reader then
+                                    consumeUntil3 ']' ']' '>' true sb reader |> ignore
+                                else
+                                    consumeDoctype true sb reader |> ignore
+                            else
+                                consumeDoctype true sb reader |> ignore
+                            ch <- reader.Read()
+                        elif next = int '/' then
+                            sb.Append(char (reader.Read())) |> ignore
+                            consumeTag true sb reader |> ignore
+                            depth <- depth - 1
+                            if depth = 0 then
+                                yield sb.ToString()
+                                sb.Clear() |> ignore
+                            ch <- reader.Read()
+                        else
+                            let isSelfClosing = consumeTag true sb reader
+                            if not isSelfClosing then
+                                depth <- depth + 1
+                            ch <- reader.Read()
+
+            if depth > 0 && sb.Length > 0 then
+                yield sb.ToString()
+        }
+
+
 module SvgParser =
 
     let ofStringWith (mode: ParseMode) (svgString: string) : Result<ParseResult<Svg>, ParseError> =
@@ -1667,6 +1890,51 @@ module SvgParser =
 
     /// Parse SVG from a stream in Lenient mode.
     let ofStream (stream: System.IO.Stream) = ofStreamWith Lenient stream
+
+    /// Parse multiple SVG documents lazily from a stream, yielding one result per document.
+    /// Supports concatenated SVG elements as well as documents separated by XML declarations,
+    /// DOCTYPE declarations, comments, or whitespace. The underlying stream is left open.
+    let ofSeqWith (mode: ParseMode) (stream: System.IO.Stream) : seq<Result<ParseResult<Svg>, ParseError>> =
+        seq {
+            let readerResult =
+                try
+                    Ok (new System.IO.StreamReader(stream, System.Text.Encoding.UTF8, true, 4096, leaveOpen = true))
+                with ex ->
+                    Error
+                        {
+                            Message = ex.Message
+                            ElementName = None
+                        }
+            match readerResult with
+            | Error err -> yield Error err
+            | Ok reader ->
+                use reader = reader
+                use enumerator = (SvgStreamSplitter.readDocuments reader).GetEnumerator()
+                let mutable keepReading = true
+                while keepReading do
+                    let nextDoc =
+                        try
+                            if enumerator.MoveNext() then
+                                Ok (Some enumerator.Current)
+                            else
+                                Ok None
+                        with ex ->
+                            Error
+                                {
+                                    Message = ex.Message
+                                    ElementName = None
+                                }
+                    match nextDoc with
+                    | Ok (Some doc) -> yield ofStringWith mode doc
+                    | Ok None -> keepReading <- false
+                    | Error err ->
+                        yield Error err
+                        keepReading <- false
+        }
+
+    /// Parse multiple SVG documents lazily from a stream in Lenient mode.
+    let ofSeq (stream: System.IO.Stream) : seq<Result<ParseResult<Svg>, ParseError>> =
+        ofSeqWith Lenient stream
 
     /// Maximum element nesting depth accepted by the parser.
     let maxDepth = SafeXml.maxDepth

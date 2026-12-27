@@ -1,0 +1,128 @@
+{
+  "GeneratedUtc": "2026-12-27T19:55:01.8303170Z",
+  "DotNetVersion": ".NET 9.0.9",
+  "OsDescription": "Darwin 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:58 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6050",
+  "ProcessorCount": 18,
+  "Benchmarks": [
+    {
+      "Name": "BuildAndRender.Shapes_1000",
+      "Category": "Render",
+      "Iterations": 15,
+      "MinMs": 3.366,
+      "MedianMs": 4.338,
+      "MeanMs": 4.385,
+      "P95Ms": 6.045,
+      "AllocatedBytes": 7657184,
+      "MaxTimeBudgetMs": 200,
+      "Checksum": 98215
+    },
+    {
+      "Name": "Render.Shapes_10000",
+      "Category": "Render",
+      "Iterations": 8,
+      "MinMs": 40.675,
+      "MedianMs": 42.282,
+      "MeanMs": 42.884,
+      "P95Ms": 46.101,
+      "AllocatedBytes": 58371016,
+      "MaxTimeBudgetMs": 1000,
+      "Checksum": 995192
+    },
+    {
+      "Name": "Render.NamedStyles_5000",
+      "Category": "Render",
+      "Iterations": 10,
+      "MinMs": 6.424,
+      "MedianMs": 6.504,
+      "MeanMs": 6.706,
+      "P95Ms": 8.326,
+      "AllocatedBytes": 15954416,
+      "MaxTimeBudgetMs": 800,
+      "Checksum": 228808
+    },
+    {
+      "Name": "Render.GroupedTree_5000",
+      "Category": "Render",
+      "Iterations": 10,
+      "MinMs": 6.987,
+      "MedianMs": 11.932,
+      "MeanMs": 11.216,
+      "P95Ms": 14.234,
+      "AllocatedBytes": 33331416,
+      "MaxTimeBudgetMs": 800,
+      "Checksum": 517196
+    },
+    {
+      "Name": "Build.Path_500Segments",
+      "Category": "Build",
+      "Iterations": 10,
+      "MinMs": 2.473,
+      "MedianMs": 2.518,
+      "MeanMs": 2.517,
+      "P95Ms": 2.581,
+      "AllocatedBytes": 8680080,
+      "MaxTimeBudgetMs": 400,
+      "Checksum": 3914
+    },
+    {
+      "Name": "Render.Polygon_10000Points",
+      "Category": "Render",
+      "Iterations": 10,
+      "MinMs": 1.56,
+      "MedianMs": 1.643,
+      "MeanMs": 2.093,
+      "P95Ms": 6.067,
+      "AllocatedBytes": 5177096,
+      "MaxTimeBudgetMs": 500,
+      "Checksum": 157910
+    },
+    {
+      "Name": "Parse.LargeSvg_1MB",
+      "Category": "Parse",
+      "Iterations": 5,
+      "MinMs": 67.849,
+      "MedianMs": 93.38,
+      "MeanMs": 86.573,
+      "P95Ms": 107.646,
+      "AllocatedBytes": 69146096,
+      "MaxTimeBudgetMs": 2500,
+      "Checksum": 14000
+    },
+    {
+      "Name": "Parse.MultiDocStream_200",
+      "Category": "Parse",
+      "Iterations": 10,
+      "MinMs": 1.84,
+      "MedianMs": 2.004,
+      "MeanMs": 2.187,
+      "P95Ms": 4.056,
+      "AllocatedBytes": 4556656,
+      "MaxTimeBudgetMs": 600,
+      "Checksum": 200
+    },
+    {
+      "Name": "Sanitize.LargeSvg_1MB",
+      "Category": "Security",
+      "Iterations": 5,
+      "MinMs": 34.283,
+      "MedianMs": 55.781,
+      "MeanMs": 48.117,
+      "P95Ms": 59.251,
+      "AllocatedBytes": 46992464,
+      "MaxTimeBudgetMs": 2000,
+      "Checksum": 1093670
+    },
+    {
+      "Name": "Mutate.MapElements_5000",
+      "Category": "Mutate",
+      "Iterations": 8,
+      "MinMs": 6.823,
+      "MedianMs": 6.873,
+      "MeanMs": 7.122,
+      "P95Ms": 8.444,
+      "AllocatedBytes": 32955112,
+      "MaxTimeBudgetMs": 1000,
+      "Checksum": 505912
+    }
+  ]
+}

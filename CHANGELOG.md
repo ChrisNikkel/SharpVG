@@ -4,6 +4,11 @@ All notable changes to SharpVG will be documented in this file.
 
 ## Unreleased
 
+### Added
+- `SvgParser.ofSeq` and `SvgParser.ofSeqWith` — lazily parse multiple SVG documents from a stream (supporting concatenated `<svg>` elements as well as XML declarations, DOCTYPE prologs, comments, and whitespace between documents).
+- `Examples/Animate` — animation showcase example demonstrating keyframe attribute animation (`values` + `keySplines`), additive `animateTransform`, `animateMotion`, and `set`.
+- `Benchmarks/` — performance benchmark suite with deterministic managed allocation tracking, timing percentiles, baseline comparison (`Benchmarks/baseline.json`), and a CI regression gate in `.github/workflows/dotnetcore.yml`.
+
 ### Security
 - `SvgParser.sanitizeString` and `SvgParser.sanitize` now enforce the SVG namespace on root and child elements, strip non-SVG/non-xlink namespace declarations, flatten `<title>` and `<desc>` to plain text (blocking HTML5 integration-point mXSS), strip XML comments, unwrap CDATA to text, and reject `<style>` blocks containing `<`.
 - `SvgParser.sanitizeString` now strips CSS comments and decodes CSS backslash escapes before inspecting styles, rejects `image-set(` and non-fragment `url(...)` targets in CSS and presentation attributes, restricts animation `href` to same-document `#` references, and requires a `;` or `,` delimiter after raster `data:image/*` MIME types.

@@ -1152,3 +1152,146 @@ module TestSvgParser =
         let rendered1 = parseOk input |> Svg.toString
         let rendered2 = parseOk rendered1 |> Svg.toString
         Assert.Equal(rendered1, rendered2)
+
+    // --- ofSeq / ofSeqWith (multiple SVG documents from a stream) ---
+
+    let private streamOf (text: string) =
+        new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
+
+    [<Fact>]
+    let ``ofSeq - empty and whitespace streams yield empty sequence`` () =
+        use empty = streamOf ""
+        use whitespace = streamOf "   \r\n\t  "
+        Assert.Empty(SvgParser.ofSeq empty |> Seq.toList)
+        Assert.Empty(SvgParser.ofSeq whitespace |> Seq.toList)
+
+    [<Fact>]
+    let ``ofSeq - parses multiple concatenated SVG documents`` () =
+        let content =
+            """<svg xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="5"/></svg>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"><rect x="1" y="2" width="30" height="40"/></svg>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"/>"""
+        use stream = streamOf content
+        let results = SvgParser.ofSeq stream |> Seq.toList
+        Assert.Equal(3, results.Length)
+        match results with
+        | [ Ok r1; Ok r2; Ok r3 ] ->
+            Assert.Contains("<circle", Svg.toString r1.Value)
+            Assert.Contains("<rect", Svg.toString r2.Value)
+            Assert.Contains("<svg", Svg.toString r3.Value)
+        | _ -> Assert.Fail("Expected all 3 SVG documents to parse cleanly")
+
+    [<Fact>]
+    let ``ofSeq - handles XML declarations, DOCTYPE prologs, and comments between documents`` () =
+        let content =
+            """<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- first icon -->
+<svg xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="5" r="4"/></svg>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg [ <!-- comment inside subset --> ]>
+<svg xmlns="http://www.w3.org/2000/svg"><line x1="0" y1="0" x2="10" y2="10"/></svg>"""
+        use stream = streamOf content
+        let results = SvgParser.ofSeq stream |> Seq.toList
+        Assert.Equal(2, results.Length)
+        match results with
+        | [ Ok r1; Ok r2 ] ->
+            Assert.Contains("<circle", Svg.toString r1.Value)
+            Assert.Contains("<line", Svg.toString r2.Value)
+        | _ -> Assert.Fail("Expected both SVG documents with prologs to parse cleanly")
+
+    [<Fact>]
+    let ``ofSeq - keeps nested svg elements in a single document`` () =
+        let content =
+            """<svg xmlns="http://www.w3.org/2000/svg"><svg x="10" y="10"><circle cx="5" cy="5" r="3"/></svg></svg>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="8" height="8"/></svg>"""
+        use stream = streamOf content
+        let results = SvgParser.ofSeq stream |> Seq.toList
+        Assert.Equal(2, results.Length)
+        Assert.All(results, fun r -> Assert.True(Result.isOk r))
+
+    [<Fact>]
+    let ``ofSeq - ignores closing tags inside comments, CDATA, and quoted attributes`` () =
+        let content =
+            """<svg xmlns="http://www.w3.org/2000/svg" data-note="x/>y>z"><!-- </svg> --><style><![CDATA[/* </svg> */ .a { fill: red; }]]></style><circle class="a" cx="5" cy="5" r="4"/></svg>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="5" height="5"/></svg>"""
+        use stream = streamOf content
+        let results = SvgParser.ofSeq stream |> Seq.toList
+        Assert.Equal(2, results.Length)
+        match results with
+        | [ Ok r1; Ok r2 ] ->
+            Assert.Contains("<circle", Svg.toString r1.Value)
+            Assert.Contains("<rect", Svg.toString r2.Value)
+        | _ -> Assert.Fail("Expected both documents to parse cleanly")
+
+    [<Fact>]
+    let ``ofSeq - non-SVG root yields Error and continues to next document`` () =
+        let content =
+            """<div>not an svg</div>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"><circle cx="1" cy="1" r="1"/></svg>"""
+        use stream = streamOf content
+        let results = SvgParser.ofSeq stream |> Seq.toList
+        Assert.Equal(2, results.Length)
+        match results with
+        | [ Error e; Ok r ] ->
+            Assert.Equal(Some "div", e.ElementName)
+            Assert.Contains("<circle", Svg.toString r.Value)
+        | _ -> Assert.Fail("Expected Error followed by Ok")
+
+    [<Fact>]
+    let ``ofSeq - malformed XML and unclosed top-level comment yield Error`` () =
+        use unclosed = streamOf """<svg xmlns="http://www.w3.org/2000/svg"><circle cx="1" cy="1" r="1">"""
+        let unclosedResults = SvgParser.ofSeq unclosed |> Seq.toList
+        Assert.Single(unclosedResults) |> ignore
+        Assert.True(Result.isError unclosedResults.[0])
+
+        use unclosedComment = streamOf "<!-- never closed"
+        let commentResults = SvgParser.ofSeq unclosedComment |> Seq.toList
+        Assert.Single(commentResults) |> ignore
+        Assert.True(Result.isError commentResults.[0])
+
+    [<Fact>]
+    let ``ofSeqWith Strict - reports warnings for unknown elements`` () =
+        let content =
+            """<svg xmlns="http://www.w3.org/2000/svg"><customWidget/></svg>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"><circle cx="1" cy="1" r="1"/></svg>"""
+        use stream = streamOf content
+        let results = SvgParser.ofSeqWith Strict stream |> Seq.toList
+        Assert.Equal(2, results.Length)
+        match results with
+        | [ Ok r1; Ok r2 ] ->
+            Assert.NotEmpty(r1.Warnings)
+            Assert.Empty(r2.Warnings)
+        | _ -> Assert.Fail("Expected both documents to parse in Strict mode")
+
+    [<Fact>]
+    let ``ofSeq - enforces maxDepth and leaves stream open`` () =
+        let depth = SvgParser.maxDepth + 10
+        let deepDoc =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\">"
+            + String.replicate depth "<g>"
+            + String.replicate depth "</g>"
+            + "</svg>"
+        let validDoc = """<svg xmlns="http://www.w3.org/2000/svg"><circle cx="2" cy="2" r="1"/></svg>"""
+        use stream = streamOf (deepDoc + validDoc)
+        let results = SvgParser.ofSeq stream |> Seq.toList
+        Assert.Equal(2, results.Length)
+        Assert.True(Result.isError results.[0])
+        Assert.True(Result.isOk results.[1])
+        Assert.True(stream.CanRead)
+
+    [<Fact>]
+    let ``ofSeq - evaluates lazily and handles closed stream`` () =
+        let content =
+            """<svg xmlns="http://www.w3.org/2000/svg"><circle cx="1" cy="1" r="1"/></svg>"""
+            + """<svg xmlns="http://www.w3.org/2000/svg"><broken"""
+        use stream = streamOf content
+        let firstOnly = SvgParser.ofSeq stream |> Seq.take 1 |> Seq.toList
+        Assert.Single(firstOnly) |> ignore
+        Assert.True(Result.isOk firstOnly.[0])
+
+        let closedStream = streamOf """<svg xmlns="http://www.w3.org/2000/svg"/>"""
+        closedStream.Close()
+        let closedResults = SvgParser.ofSeq closedStream |> Seq.toList
+        Assert.Single(closedResults) |> ignore
+        Assert.True(Result.isError closedResults.[0])

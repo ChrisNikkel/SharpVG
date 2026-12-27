@@ -28,6 +28,25 @@ jobs:
       with:
         name: coverage-results
         path: TestResults/
+    - name: Performance benchmarks (regression check)
+      run: |
+        set +e
+        dotnet run --project Benchmarks/Benchmarks.fsproj --configuration Release --no-build -- \
+          --baseline Benchmarks/baseline.json \
+          --output BenchmarkResults/results.json \
+          --markdown BenchmarkResults/summary.md \
+          --max-alloc-regression 0.15
+        status=$?
+        if [ -f BenchmarkResults/summary.md ]; then
+          cat BenchmarkResults/summary.md >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $status
+    - name: Upload benchmark results
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: benchmark-results
+        path: BenchmarkResults/
     - name: Package smoke test (install into a fresh app on the lowest supported FSharp.Core)
       run: .github/scripts/package-smoke-test.sh
     - name: Pack
