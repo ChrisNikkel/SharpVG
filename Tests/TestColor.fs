@@ -20,6 +20,15 @@ module TestColor =
         Assert.Equal("#112233", Color.ofHex 0x112233 |> Color.toString)
 
     [<Fact>]
+    let ``hex keeps leading zeros`` () =
+        Assert.Equal("#0b1026", Color.ofHex 0x0b1026 |> Color.toString)
+        Assert.Equal("#000000", Color.ofHex 0 |> Color.toString)
+
+    [<Fact>]
+    let ``small hex keeps leading zeros`` () =
+        Assert.Equal("#00f", Color.ofSmallHex 0x00fs |> Color.toString)
+
+    [<Fact>]
     let ``create with percents`` () =
         Assert.Equal("rgb(10%,10%,10%)", Color.ofPercents (10.0, 10.0, 10.0) |> Color.toString)
 

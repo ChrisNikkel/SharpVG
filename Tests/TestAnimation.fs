@@ -73,7 +73,7 @@ module TestAnimation =
         let output = circle |> Element.toString
         Assert.Contains("animateMotion", output)
         Assert.Contains("path=", output)
-        Assert.Contains("calculationMode=\"paced\"", output)
+        Assert.Contains("calcMode=\"paced\"", output)
 
     [<Fact>]
     let ``createAnimationWithValues produces animate tag with values attribute`` () =
@@ -141,25 +141,54 @@ module TestAnimation =
         let path = Path.empty |> Path.addMoveTo Absolute Point.origin
         let timing = Timing.create (TimeSpan.FromSeconds 0.0) |> Timing.withDuration (TimeSpan.FromSeconds 1.0)
         let output = Animation.createMotion timing path (Some Discrete) |> Animation.toString
-        Assert.Contains("calculationMode=\"discrete\"", output)
+        Assert.Contains("calcMode=\"discrete\"", output)
 
     [<Fact>]
     let ``CalculationMode linear`` () =
         let path = Path.empty |> Path.addMoveTo Absolute Point.origin
         let timing = Timing.create (TimeSpan.FromSeconds 0.0) |> Timing.withDuration (TimeSpan.FromSeconds 1.0)
         let output = Animation.createMotion timing path (Some Linear) |> Animation.toString
-        Assert.Contains("calculationMode=\"linear\"", output)
+        Assert.Contains("calcMode=\"linear\"", output)
 
     [<Fact>]
     let ``CalculationMode spline`` () =
         let path = Path.empty |> Path.addMoveTo Absolute Point.origin
         let timing = Timing.create (TimeSpan.FromSeconds 0.0) |> Timing.withDuration (TimeSpan.FromSeconds 1.0)
         let output = Animation.createMotion timing path (Some Spline) |> Animation.toString
-        Assert.Contains("calculationMode=\"spline\"", output)
+        Assert.Contains("calcMode=\"spline\"", output)
 
     [<Fact>]
     let ``CalculationMode none omits attribute`` () =
         let path = Path.empty |> Path.addMoveTo Absolute Point.origin
         let timing = Timing.create (TimeSpan.FromSeconds 0.0) |> Timing.withDuration (TimeSpan.FromSeconds 1.0)
         let output = Animation.createMotion timing path None |> Animation.toString
-        Assert.DoesNotContain("calculationMode", output)
+        Assert.DoesNotContain("calcMode", output)
+
+    [<Fact>]
+    let ``withKeySplines implies calcMode spline`` () =
+        let duration = TimeSpan.FromSeconds 2.0
+        let timing = Timing.createImmediate |> Timing.withDuration duration
+        let result =
+            Animation.createAnimationWithValues timing AttributeType.XML "opacity" ["1"; "0"; "1"]
+            |> Animation.withKeyTimes [0.0; 0.5; 1.0]
+            |> Animation.withKeySplines ["0.42 0 0.58 1"; "0.42 0 0.58 1"]
+            |> Animation.toString
+        Assert.Contains("calcMode=\"spline\"", result)
+        Assert.Contains("keySplines=\"0.42 0 0.58 1;0.42 0 0.58 1\"", result)
+
+    [<Fact>]
+    let ``withCalculationMode sets calcMode`` () =
+        let duration = TimeSpan.FromSeconds 2.0
+        let timing = Timing.createImmediate |> Timing.withDuration duration
+        let result =
+            Animation.createAnimationWithValues timing AttributeType.XML "opacity" ["1"; "0"; "1"]
+            |> Animation.withCalculationMode CalculationMode.Discrete
+            |> Animation.toString
+        Assert.Contains("calcMode=\"discrete\"", result)
+
+    [<Fact>]
+    let ``animation without splines or mode has no calcMode`` () =
+        let duration = TimeSpan.FromSeconds 2.0
+        let timing = Timing.createImmediate |> Timing.withDuration duration
+        let result = Animation.createAnimationWithValues timing AttributeType.XML "opacity" ["1"; "0"] |> Animation.toString
+        Assert.DoesNotContain("calcMode", result)

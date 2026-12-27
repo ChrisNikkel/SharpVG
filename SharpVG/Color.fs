@@ -312,8 +312,8 @@ with
     override this.ToString() =
         match this with
             | Name n -> n.ToString().ToLower()
-            | SmallHex sh -> String.Format("#{0:x}", sh)
-            | Hex h -> String.Format("#{0:x}", h)
+            | SmallHex sh -> "#" + String.Format("{0:x}", sh).PadLeft(3, '0')
+            | Hex h -> "#" + String.Format("{0:x}", h).PadLeft(6, '0')
             | Values (r, g, b) -> "rgb(" + string r + "," + string g + "," + string b + ")"
             | Percents (r, g, b) -> "rgb(" + string r + "%," + string g + "%," + string b + "%)"
             | Url id -> "url(#" + Markup.escapeCssIdentifier id + ")"

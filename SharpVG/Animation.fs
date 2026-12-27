@@ -55,11 +55,12 @@ type Animation =
         Additive: Additive option
         KeyTimes: list<double>
         KeySplines: list<string>
+        CalculationMode: CalculationMode option
     }
 with
     static member ToTag animation =
         let calculationModeToAttribute c =
-            let createCalculationMode mode = List.singleton (Attribute.createXML "calculationMode" mode)
+            let createCalculationMode mode = List.singleton (Attribute.createXML "calcMode" mode)
             match c with
                 | Some CalculationMode.Discrete -> createCalculationMode "discrete"
                 | Some CalculationMode.Linear -> createCalculationMode "linear"
@@ -87,10 +88,19 @@ with
                 | AnimateValues c -> "animate", [Attribute.createXML "attributeName" c.AttributeName; Attribute.createXML "attributeType" (AttributeType.toString c.AttributeType); Attribute.createXML "values" (c.AttributeValues |> String.concat ";")]
                 | Transform (f, t) -> "animateTransform", [Attribute.createXML "attributeName" "transform"; Attribute.createXML "attributeType" "XML"; Attribute.createXML "type" (Transform.getTypeName f); Attribute.createXML "from" (f |> Transform.parametersToString); Attribute.createXML "to" (t |> Transform.parametersToString)]
                 | TransformValues (typeName, vs) -> "animateTransform", [Attribute.createXML "attributeName" "transform"; Attribute.createXML "attributeType" "XML"; Attribute.createXML "type" typeName; Attribute.createXML "values" (vs |> List.map Transform.parametersToString |> String.concat ";")]
-                | Motion m -> "animateMotion", [m.Path |> Path.toAttribute] @ (calculationModeToAttribute m.CalculationMode)
+                | Motion m -> "animateMotion", [m.Path |> Path.toAttribute]
+
+        // calcMode: an explicit mode wins, then a motion's own mode; keySplines only take
+        // effect with calcMode="spline", so setting them implies spline.
+        let calculationMode =
+            match animation.CalculationMode, animation.AnimationType with
+                | Some mode, _ -> Some mode
+                | None, Motion m when m.CalculationMode.IsSome -> m.CalculationMode
+                | None, _ when not (List.isEmpty animation.KeySplines) -> Some CalculationMode.Spline
+                | None, _ -> None
 
         Tag.create name
-        |> Tag.addAttributes (attributes @ (keyTimesToAttribute animation.KeyTimes) @ (keySplinestoAttribute animation.KeySplines) @ (additiveToAttribute animation.Additive))
+        |> Tag.addAttributes (attributes @ (calculationModeToAttribute calculationMode) @ (keyTimesToAttribute animation.KeyTimes) @ (keySplinestoAttribute animation.KeySplines) @ (additiveToAttribute animation.Additive))
         |> Tag.addAttributes (animation.Timing |> Timing.toAttributes)
 
     override this.ToString() =
@@ -105,6 +115,7 @@ module Animation =
             Additive = None
             KeyTimes = List.empty
             KeySplines = List.empty
+            CalculationMode = None
         }
 
     /// <summary>Creates a transform animation with the given timing and values. Throws if values is empty.</summary>
@@ -118,6 +129,7 @@ module Animation =
                 Additive = None
                 KeyTimes = List.empty
                 KeySplines = List.empty
+                CalculationMode = None
             }
 
     let createSet timing attributeType attributeName attributeValue =
@@ -127,6 +139,7 @@ module Animation =
             Additive = None
             KeyTimes = List.empty
             KeySplines = List.empty
+            CalculationMode = None
         }
 
     let createAnimation timing attributeType attributeName attributeFromValue attributeToValue =
@@ -136,6 +149,7 @@ module Animation =
             Additive = None
             KeyTimes = List.empty
             KeySplines = List.empty
+            CalculationMode = None
         }
 
     let createAnimationWithValues timing attributeType attributeName attributeValues =
@@ -145,6 +159,7 @@ module Animation =
             Additive = None
             KeyTimes = List.empty
             KeySplines = List.empty
+            CalculationMode = None
         }
 
     let createMotion timing path calculationMode =
@@ -154,6 +169,7 @@ module Animation =
             Additive = None
             KeyTimes = List.empty
             KeySplines = List.empty
+            CalculationMode = None
         }
 
     let withAdditive additive animation =
@@ -164,6 +180,10 @@ module Animation =
 
     let withKeySplines keySplines animation =
         { animation with KeySplines = keySplines }
+
+    /// <summary>Sets calcMode (discrete, linear, paced or spline). Setting key splines implies spline when no mode is set.</summary>
+    let withCalculationMode calculationMode (animation: Animation) =
+        { animation with CalculationMode = Some calculationMode }
 
     let addKeyTime keyTime animation =
         let keyTimes = animation.KeyTimes |> (List.append keyTime)
