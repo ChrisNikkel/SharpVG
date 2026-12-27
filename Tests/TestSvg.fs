@@ -310,3 +310,95 @@ module TestSvg =
             |> Svg.toString
         Assert.DoesNotContain("data-touched", result)
         Assert.Contains("id=\"g1\"", result)
+
+    // --- Default element styles (issue #2) ---
+
+    [<Fact>]
+    let ``withDefaultStyle emits element type selector in SVG style block`` () =
+        let center = Point.ofInts (50, 50)
+        let radius = Length.ofInt 40
+        let fillColor = Color.ofName Colors.Orange
+        let strokeColor = Color.ofName Colors.Black
+        let penWidth = Length.ofPixels 10
+        let circleStyle =
+            Style.empty
+            |> Style.withFill fillColor
+            |> Style.withStroke strokeColor
+            |> Style.withStrokeWidth penWidth
+
+        let result =
+            Circle.create center radius
+            |> Element.create
+            |> Svg.ofElement
+            |> Svg.withDefaultStyle "circle" circleStyle
+            |> Svg.toString
+
+        Assert.Contains("<style type=\"text/css\"><![CDATA[circle {stroke:black;stroke-width:10px;fill:orange}]]></style>", result)
+        Assert.Contains("<circle r=\"40\" cx=\"50\" cy=\"50\"/>", result)
+        Assert.DoesNotContain(".circle", result)
+
+    [<Fact>]
+    let ``withDefaultStyle replaces previous default for same element and preserves others`` () =
+        let fillRed = Style.createWithFill (Color.ofName Colors.Red)
+        let fillBlue = Style.createWithFill (Color.ofName Colors.Blue)
+        let fillGreen = Style.createWithFill (Color.ofName Colors.Green)
+
+        let result =
+            []
+            |> Svg.ofList
+            |> Svg.withDefaultStyle "circle" fillRed
+            |> Svg.withDefaultStyle "rect" fillGreen
+            |> Svg.withDefaultStyle "circle" fillBlue
+            |> Svg.toString
+
+        Assert.Contains("circle {fill:blue} rect {fill:green}", result)
+        Assert.DoesNotContain("fill:red", result)
+
+    [<Fact>]
+    let ``withDefaultStyles adds multiple element rules before named class styles`` () =
+        let defaultCircle = Style.createWithFill (Color.ofName Colors.Orange)
+        let defaultRect = Style.createWithStroke (Color.ofName Colors.Black)
+        let namedHighlight = Style.createWithFill (Color.ofName Colors.Red) |> Style.withName "highlight"
+        let center = Point.ofInts (25, 25)
+        let radius = Length.ofInt 10
+        let circle = Circle.create center radius |> Element.createWithStyle namedHighlight
+
+        let result =
+            circle
+            |> Svg.ofElement
+            |> Svg.withDefaultStyles [ "circle", defaultCircle; "rect", defaultRect ]
+            |> Svg.toString
+
+        let circleIdx = result.IndexOf("circle {fill:orange}")
+        let rectIdx = result.IndexOf("rect {stroke:black}")
+        let classIdx = result.IndexOf(".highlight {fill:red}")
+        Assert.True(circleIdx >= 0 && rectIdx > circleIdx && classIdx > rectIdx)
+
+    [<Fact>]
+    let ``withDefaultStyle rejects invalid or unsafe element names`` () =
+        let style = Style.createWithFill (Color.ofName Colors.Red)
+        let svg = [] |> Svg.ofList
+        Assert.Throws<System.ArgumentException>(fun () -> Svg.withDefaultStyle "circle} body{" style svg |> ignore) |> ignore
+        Assert.Throws<System.ArgumentException>(fun () -> Svg.withDefaultStyle "" style svg |> ignore) |> ignore
+        Assert.Throws<System.ArgumentException>(fun () -> Style.toElementCssString "bad name" style |> ignore) |> ignore
+
+    [<Fact>]
+    let ``withDefaultStyle round-trips through SvgParser applying fill to matching elements`` () =
+        let center = Point.ofInts (50, 50)
+        let radius = Length.ofInt 40
+        let circleStyle =
+            Style.empty
+            |> Style.withFill (Color.ofName Colors.Orange)
+            |> Style.withStroke (Color.ofName Colors.Black)
+        let rendered =
+            Circle.create center radius
+            |> Element.create
+            |> Svg.ofElement
+            |> Svg.withDefaultStyle "circle" circleStyle
+            |> Svg.toString
+        match SvgParser.ofString rendered with
+        | Error err -> Assert.Fail(sprintf "Expected Ok, got Error: %s" err.Message)
+        | Ok parsed ->
+            let circle = Svg.findAll (fun _ -> true) parsed.Value |> List.head
+            Assert.Equal(Some (Color.ofName Colors.Orange), circle.Style |> Option.bind _.Fill)
+            Assert.Equal(Some (Color.ofName Colors.Black), circle.Style |> Option.bind _.Stroke)

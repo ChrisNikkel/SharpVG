@@ -11,6 +11,7 @@ type Svg = {
     PreserveAspectRatio: PreserveAspectRatio option
     Title: string option
     Description: string option
+    DefaultStyles: (string * Style) list
 }
 with
     override this.ToString() =
@@ -51,9 +52,19 @@ with
         | Some defs -> SvgDefinitions.collectNamedStyles namedStyles defs
         | None -> ()
 
-        if namedStyles.Count > 0 then
-            let orderedStyles = Set.ofSeq namedStyles
-            sb.Append(Styles.toString orderedStyles) |> ignore
+        if not this.DefaultStyles.IsEmpty || namedStyles.Count > 0 then
+            let cssSb = StringBuilder()
+            let mutable firstRule = true
+            for elementName, style in this.DefaultStyles do
+                if not firstRule then cssSb.Append(' ') |> ignore
+                firstRule <- false
+                cssSb.Append(Style.toElementCssString elementName style) |> ignore
+            if namedStyles.Count > 0 then
+                for style in Set.ofSeq namedStyles do
+                    if not firstRule then cssSb.Append(' ') |> ignore
+                    firstRule <- false
+                    cssSb.Append(Style.ToCssString style) |> ignore
+            sb.Append("<style type=\"text/css\">").Append(Tag.toCData (cssSb.ToString())).Append("</style>") |> ignore
 
         match this.Definitions with
         | Some defs -> SvgDefinitions.appendTo sb defs
@@ -79,6 +90,25 @@ module Svg =
     let withDescription description (svg:Svg) =
         { svg with Description = Some description }
 
+    /// Set a default stylesheet rule targeting all elements of a given SVG tag name
+    /// (e.g. Svg.withDefaultStyle "circle" circleStyle). Replaces any existing default for that tag name.
+    let withDefaultStyle (elementName: string) (style: Style) (svg: Svg) : Svg =
+        Markup.validateName "element" elementName
+        let rec upsert replaced acc remaining =
+            match remaining with
+            | [] ->
+                if replaced then List.rev acc
+                else List.rev ((elementName, style) :: acc)
+            | (existingName, _) :: rest when existingName = elementName ->
+                upsert true ((elementName, style) :: acc) rest
+            | entry :: rest ->
+                upsert replaced (entry :: acc) rest
+        { svg with DefaultStyles = upsert false [] svg.DefaultStyles }
+
+    /// Set multiple default element stylesheet rules at once.
+    let withDefaultStyles (styles: seq<string * Style>) (svg: Svg) : Svg =
+        styles |> Seq.fold (fun current (elementName, style) -> withDefaultStyle elementName style current) svg
+
     /// <summary>
     /// This function takes seqence of elements and creates a simple svg object.
     /// </summary>
@@ -93,6 +123,7 @@ module Svg =
             PreserveAspectRatio = None
             Title = None
             Description = None
+            DefaultStyles = []
         }
 
     let ofList list =
@@ -104,6 +135,7 @@ module Svg =
             PreserveAspectRatio = None
             Title = None
             Description = None
+            DefaultStyles = []
         }
 
     let ofElement element =
@@ -115,6 +147,7 @@ module Svg =
             PreserveAspectRatio = None
             Title = None
             Description = None
+            DefaultStyles = []
         }
 
     let ofArray array =
@@ -126,6 +159,7 @@ module Svg =
             PreserveAspectRatio = None
             Title = None
             Description = None
+            DefaultStyles = []
         }
 
     let ofGroup group =
@@ -137,6 +171,7 @@ module Svg =
             PreserveAspectRatio = None
             Title = None
             Description = None
+            DefaultStyles = []
         }
 
     let withDefinitions definitions (svg: Svg) =

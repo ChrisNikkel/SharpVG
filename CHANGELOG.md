@@ -5,6 +5,7 @@ All notable changes to SharpVG will be documented in this file.
 ## Unreleased
 
 ### Added
+- `Style.toElementCssString`, `Svg.withDefaultStyle`, and `Svg.withDefaultStyles` — emit default CSS element-type stylesheet rules (e.g., `circle { fill: orange; }`) inside `<svg><style>` without requiring class names on each element (issue #2).
 - `SvgParser.ofSeq` and `SvgParser.ofSeqWith` — lazily parse multiple SVG documents from a stream (supporting concatenated `<svg>` elements as well as XML declarations, DOCTYPE prologs, comments, and whitespace between documents).
 - `Examples/Animate` — animation showcase example demonstrating keyframe attribute animation (`values` + `keySplines`), additive `animateTransform`, `animateMotion`, and `set`.
 - `Benchmarks/` — performance benchmark suite with deterministic managed allocation tracking, timing percentiles, baseline comparison (`Benchmarks/baseline.json`), and a CI regression gate in `.github/workflows/dotnetcore.yml`.

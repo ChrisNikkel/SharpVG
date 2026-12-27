@@ -392,6 +392,12 @@ module Style =
     let toCssString =
         Style.ToCssString
 
+    /// Format this style as a CSS type-selector rule targeting all SVG elements with the given tag name
+    /// (e.g. "circle" -> "circle {fill:orange;stroke:black}").
+    let toElementCssString (elementName: string) (style: Style) =
+        Markup.validateName "element" elementName
+        elementName + " {" + Style.ToString style + "}"
+
     let toTag =
         Style.ToTag
 

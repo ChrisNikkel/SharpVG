@@ -1308,6 +1308,7 @@ module private SvgRootParser =
                 PreserveAspectRatio = None
                 Title = title
                 Description = description
+                DefaultStyles = []
             }
 
         // Apply parsed CSS rules to elements (class and element-type selectors)
