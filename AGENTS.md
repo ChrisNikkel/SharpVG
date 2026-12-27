@@ -19,20 +19,32 @@ dotnet test Tests --collect:"XPlat Code Coverage" --results-directory ./TestResu
 # Run examples
 dotnet run --project Examples/Triangle/Triangle.fsproj
 dotnet run --project Examples/Life/Life.fsproj
+
+# Fable (browser) examples (Fable is a local dotnet tool in .config/dotnet-tools.json)
+dotnet tool restore
+dotnet fable Examples/FableClock/src
+./Examples/Gallery/build.sh
+
+# NuGet package smoke test (verifies minimum FSharp.Core 8.0.100 compatibility)
+.github/scripts/package-smoke-test.sh
 ```
 
 ## Architecture
 
-SharpVG is an F# library (netstandard2.1 + net7/8/9) that produces SVG output. The compilation order in `SharpVG/SharpVG.fsproj` reflects the dependency layers:
+SharpVG is an F# library (`netstandard2.1`, `net8.0`, `net9.0`; `FSharp.Core >= 8.0.100`) that produces, parses, and edits SVG output. The compilation order in `SharpVG/SharpVG.fsproj` reflects the dependency layers:
 
-**Primitives** (no dependencies on other SharpVG modules):
-`Attribute` → `Tag` → `ElementId`, `Length`, `Point`, `Area`, `Color`
+**Primitives**:
+`Markup` → `ElementId` → `Attribute` → `Tag` → `Length`, `Point`, `Area`, `Color`, `PreserveAspectRatio`
 
 **Shapes** (depend on primitives): `Path`, `Polygon`, `Polyline`, `Image`, `Circle`, `Ellipse`, `Line`, `Rect`, `Text`, `Script`
 
-**Styling/behavior**: `Pen`, `Style`, `Timing`, `Transform`, `Animation`, `FilterEffect`, `Filter`, `ViewBox`
+**Styling/behavior**: `Pen`, `Style`, `Timing`, `Transform`, `Animation`, `FilterEffect`, `Filter`, `Gradient`, `ViewBox`
 
-**Composition layer**: `Element`, `Anchor`, `Symbol`, `Use`, `Group`, `SvgDefinitions`, `Graphic`, `Svg`
+**Composition & parsing**: `RawElement`, `Element`, `Anchor`, `Symbol`, `Use`, `Group`, `ClipPath`, `Mask`, `Pattern`, `Marker`, `SvgDefinitions`, `Graphic`, `Svg`, `SvgParser`
+
+### Fable compatibility
+
+SharpVG is also compiled to JavaScript from source via Fable (`Examples/FableClock`, `Examples/Gallery/Web`). Keep core library modules Fable-compatible, and guard .NET-only APIs (like `System.Xml.Linq` and file I/O in `SvgParser.fs`) with `#if !FABLE_COMPILER`.
 
 ### Key rendering pattern
 
@@ -50,7 +62,7 @@ Shape.create → Element.createWithStyle style → Svg.ofElement → Svg.toHtml 
 
 ### Tests
 
-Tests live in `Tests/` and use xUnit + FsCheck (property-based testing). `BasicChecks.fs` provides shared helpers (`checkBodylessTag`, `checkTag`) that verify structural correctness of SVG output. Individual test files follow the pattern `Test<Module>.fs`.
+Tests live in `Tests/` and use xUnit + FsCheck (property-based testing). `BasicChecks.fs` provides shared helpers (`checkBodylessTag`, `checkTag`) that verify structural correctness of SVG output. Individual test files follow the pattern `Test<Module>.fs`, alongside `TestRoundTrip.fs`, `TestSecurity.fs`, `TestReadme.fs`, and `SvgCheck.fs`.
 
 ## Code standards
 
