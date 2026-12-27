@@ -1,0 +1,49 @@
+{
+  "verso": "1.0",
+  "metadata": {
+    "title": "SharpVG Interactive Notebook",
+    "defaultKernel": "fsharp",
+    "activeLayout": "notebook"
+  },
+  "cells": [
+    {
+      "id": "5a700001-0001-0001-0001-000000000001",
+      "type": "markdown",
+      "source": "# SharpVG Interactive Notebook\n\nBuild and preview SVG graphics and animations interactively with [SharpVG](https://github.com/ChrisNikkel/SharpVG) and [Verso](https://github.com/DataficationSDK/Verso). Returning an SVG string from an F# cell (`Svg.toString`) renders it inline automatically.",
+      "outputs": []
+    },
+    {
+      "id": "5a700001-0001-0001-0001-000000000002",
+      "type": "code",
+      "language": "fsharp",
+      "source": "#r \"nuget: SharpVG\"\n\nopen SharpVG\nopen System",
+      "outputs": []
+    },
+    {
+      "id": "5a700001-0001-0001-0001-000000000003",
+      "type": "markdown",
+      "source": "## Styled Rectangle",
+      "outputs": []
+    },
+    {
+      "id": "5a700001-0001-0001-0001-000000000004",
+      "type": "code",
+      "language": "fsharp",
+      "source": "let position = Point.ofInts (10, 10)\nlet area = Area.ofInts (50, 50)\nlet strokeColor = Color.ofName Colors.Blue\nlet fillColor = Color.ofName Colors.LightBlue\nlet penWidth = Length.ofInt 3\nlet strokePen = Pen.createWithOpacityAndWidth strokeColor 1.0 penWidth\nlet fillPen = Pen.create fillColor\nlet style = Style.createWithPen strokePen |> Style.withFillPen fillPen\nlet canvasSize = Area.ofInts (80, 80)\n\nRect.create position area\n|> Element.createWithStyle style\n|> Svg.ofElement\n|> Svg.withSize canvasSize\n|> Svg.toString",
+      "outputs": []
+    },
+    {
+      "id": "5a700001-0001-0001-0001-000000000005",
+      "type": "markdown",
+      "source": "## Animated Rectangle",
+      "outputs": []
+    },
+    {
+      "id": "5a700001-0001-0001-0001-000000000006",
+      "type": "code",
+      "language": "fsharp",
+      "source": "let strokeColor = Color.ofName Colors.White\nlet fillColor = Color.ofName Colors.Black\nlet opacity = 1.0\nlet penWidth = Length.one\nlet strokePen = Pen.createWithOpacityAndWidth strokeColor opacity penWidth\nlet fillPen = Pen.createWithOpacity fillColor opacity\nlet style = Style.createWithPen strokePen |> Style.withFillPen fillPen\n\nlet position = Point.ofInts (10, 10)\nlet area = Area.ofInts (5, 5)\nlet rectangle = Rect.create position area |> Element.create\n\nlet pivot = Length.ofInt 20\nlet rotate degrees = Transform.createRotate (float degrees) pivot pivot\nlet rotationStart, rotationEnd = rotate 0, rotate 720\n\nlet scale factor =\n    let scaleLength = Length.ofInt factor\n    Transform.createScale scaleLength\nlet sizeStart, sizeEnd = scale 1, scale 6\n\nlet offset x y =\n    let offsetX = Length.ofInt x\n    let offsetY = Length.ofInt y\n    Transform.createTranslate offsetX |> Transform.withY offsetY\nlet offsetStart, offsetEnd = offset 0 0, offset 7 7\n\nlet beginTime = TimeSpan.Zero\nlet duration = TimeSpan.FromSeconds 6.0\nlet repetition =\n    {\n        RepeatCount = RepeatCountValue.Indefinite\n        RepeatDuration = None\n    }\nlet timing =\n    Timing.create beginTime\n    |> Timing.withDuration duration\n    |> Timing.withRepetition repetition\nlet timedAnimation = Animation.createTransform timing\n\nlet animationValues =\n    List.map2 timedAnimation [ sizeStart; rotationStart; offsetStart ] [ sizeEnd; rotationEnd; offsetEnd ]\nlet animations = List.map (Animation.withAdditive Additive.Sum) animationValues\nlet canvasSize = Area.ofInts (220, 220)\n\nrectangle\n|> Element.withStyle style\n|> Element.withAnimations animations\n|> Svg.ofElement\n|> Svg.withSize canvasSize\n|> Svg.toString",
+      "outputs": []
+    }
+  ]
+}

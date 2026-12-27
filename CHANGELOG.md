@@ -11,6 +11,7 @@ All notable changes to SharpVG will be documented in this file.
 - `Benchmarks/` — performance benchmark suite with deterministic managed allocation tracking, timing percentiles, baseline comparison (`Benchmarks/baseline.json`), and a CI regression gate in `.github/workflows/dotnetcore.yml`.
 
 ### Changed
+- Upgraded `Examples/Notebooks` from the deprecated Polyglot Notebooks / .NET Interactive format (`SharpVG.dib`, `SharpVG.ipynb`) to a [Verso](https://github.com/DataficationSDK/Verso) notebook (`Examples/Notebooks/SharpVG.verso`), and removed the obsolete `Examples/Notebooks/NuGet.config`.
 - Optimized SVG rendering and collection building with zero breaking API changes: single-pass `StringBuilder` serialization across `Svg`, `Group`, `Element`, `Tag`, `Attribute`, `Style`, `Path`, `Points`, and `RawElement`; fast-path XML/CSS escaping; `HashSet`-backed named-style collection instead of per-element `Set` trees; and an internal `AppendSeq` replacing `Seq.append` chains in `Path`, `Svg`, `Group`, `Element`, `SvgDefinitions`, `Anchor`, `Symbol`, `ClipPath`, `Mask`, `Marker`, and `Pattern` (cutting rendering allocations by 57–97% and speeding up large renders 2–18×).
 
 ### Security

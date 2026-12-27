@@ -134,12 +134,18 @@ Circle.create Point.origin radius |> Element.create |> Svg.ofElement |> Svg.toHt
 #quit;;
 ```
 
-Explore interactively with a Notebook:
+Explore interactively with a [Verso Notebook](https://github.com/DataficationSDK/Verso) (requires .NET 10):
 
-Install Visual Studio Code plugin for [Interactive Notebooks](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.dotnet-interactive-vscode)
-
+In VS Code, install the [Verso Notebook](https://marketplace.visualstudio.com/items?itemName=Datafication.verso-notebook) extension and open the notebook:
 ```bash
-Code Examples/Notebooks/SharpVG.dib
+code --install-extension Datafication.verso-notebook
+code Examples/Notebooks/SharpVG.verso
+```
+
+Or run it in your browser with the Verso CLI:
+```bash
+dotnet tool install -g Verso.Cli
+verso serve Examples/Notebooks/SharpVG.verso
 ```
 
 ## Documentation
