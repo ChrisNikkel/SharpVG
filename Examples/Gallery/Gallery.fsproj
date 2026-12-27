@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Common.fs" />
+    <Compile Include="TrailMap.fs" />
+    <Compile Include="Orrery.fs" />
+    <Compile Include="Spinner.fs" />
+    <Compile Include="Badge.fs" />
+    <Compile Include="RingLogo.fs" />
+    <Compile Include="Recolor.fs" />
+    <Compile Include="FractalTree.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\SharpVG\SharpVG.fsproj" />
+    <ProjectReference Include="..\..\Helpers\Helpers.fsproj" />
+  </ItemGroup>
+
+</Project>

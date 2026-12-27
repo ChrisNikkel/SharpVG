@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compiled to JavaScript by Fable (see Examples/Gallery/build.sh). It shares the demo
+       files with the .NET Gallery project; Orrery and Recolor stay .NET only. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Common.fs" />
+    <Compile Include="../TrailMap.fs" />
+    <Compile Include="../Spinner.fs" />
+    <Compile Include="../Badge.fs" />
+    <Compile Include="../RingLogo.fs" />
+    <Compile Include="../FractalTree.fs" />
+    <Compile Include="Main.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../SharpVG/SharpVG.fsproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fable.Core" Version="4.3.0" />
+    <PackageReference Include="Fable.Browser.Dom" Version="2.16.0" />
+  </ItemGroup>
+
+</Project>
